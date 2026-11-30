@@ -479,14 +479,24 @@ class Main(QMainWindow):
         self._act(em, "Shorten long pauses…", self.shorten_pauses)
         em.addSeparator()
         self._act(em, "Select all", self.select_all, "Ctrl+A")
-        self._act(em, "Select nothing", lambda: self.view() and self.view().clear_selection(), "Escape")
+        a = self._act(em, "Select nothing", lambda: self.view() and self.view().clear_selection(), "Escape")
+        a.setShortcuts([QKeySequence("Escape"), QKeySequence("Ctrl+Shift+A")])
         self._act(em, "Add marker at cursor", self.add_marker, "M")
 
         vm = mb.addMenu("&View")
         self._act(vm, "Zoom in", lambda: self.zoom(0.5), "Ctrl+=")
         self._act(vm, "Zoom out", lambda: self.zoom(2.0), "Ctrl+-")
         self._act(vm, "Show everything", self.zoom_all, "Ctrl+0")
-        self._act(vm, "Zoom to selection", self.zoom_sel)
+        self._act(vm, "Zoom to selection", self.zoom_sel, "Ctrl+Shift+=")
+        # Audition keys: = / - zoom, \ whole file, Ctrl+Alt+Left/Right markers, Ctrl+Shift+A select nothing
+        self._act(vm, "Zoom in (Audition: =)", lambda: self.zoom(0.5), "=")
+        self._act(vm, "Zoom out (Audition: -)", lambda: self.zoom(2.0), "-")
+        self._act(vm, "Show everything (Audition: \\)", self.zoom_all, "\\")
+        vm.addSeparator()
+        self._act(vm, "Go to previous marker", lambda: self.goto_marker(-1), "Ctrl+Alt+Left")
+        self._act(vm, "Go to next marker", lambda: self.goto_marker(1), "Ctrl+Alt+Right")
+        self._act(vm, "Go to start", lambda: self.goto_frame(0), "Ctrl+Home")
+        self._act(vm, "Go to end", lambda: self.goto_frame(-1), "Ctrl+End")
         vm.addSeparator()
         wm = vm.addMenu("Windows")
         for t, blk in self.sections.items():
@@ -513,7 +523,8 @@ class Main(QMainWindow):
         self._act(am, "Statistics (loudness, clipping)…", self.stats)
         self._act(am, "Select clipped part", self.find_clip)
         rm = mb.addMenu("&Record")
-        self._act(rm, "Record from the microphone…", self.record, "Ctrl+R")
+        a = self._act(rm, "Record from the microphone…", self.record, "Ctrl+R")
+        a.setShortcuts([QKeySequence("Ctrl+R"), QKeySequence("Shift+Space")])      # Shift+Space records, like Audition
         hm = mb.addMenu("&Help")
         self._act(hm, "Quick tips", self.tips)
         self._act(hm, "About", self.about)
@@ -1097,6 +1108,27 @@ class Main(QMainWindow):
         d.markers.append((c, f"Marker {len(d.markers) + 1}"))
         d.hist[d.hi] = (d.hist[d.hi][0], d.x, list(d.markers))
         self.refresh_markers()
+
+    def goto_frame(self, f):
+        v = self.view()
+        if v is None or len(v.x) == 0:
+            return
+        f = len(v.x) if f < 0 else int(f)
+        v.clear_selection()
+        v.set_cursor(f)
+        v.ensure_visible(f)
+        v.update()
+
+    def goto_marker(self, d):
+        """Ctrl+Alt+Left / Right like Audition: the cursor jumps to the previous / next marker"""
+        doc, v = self.doc, self.view()
+        if not doc or v is None or not doc.markers:
+            return
+        now = v.cursor / doc.sr
+        times = sorted(t for t, _n in doc.markers)
+        nxt = [t for t in times if t > now + 1e-4] if d > 0 else [t for t in times if t < now - 1e-4]
+        if nxt:
+            self.goto_frame((nxt[0] if d > 0 else nxt[-1]) * doc.sr)
 
     # ------------------------------------------------------------ view
     def set_mode(self):
