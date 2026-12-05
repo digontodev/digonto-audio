@@ -1,6 +1,6 @@
 """Build standalone Digonto packages (no Python, no internet needed by the user).
 
-    python build.py --root .. --apps digonto-qr                  one program  -> Digonto QR (.deb / .dmg / .exe)
+    python build.py --root .. --apps digonto-qr                 one program  -> Digonto QR (.deb / .dmg / .exe)
     python build.py --root .. --apps all --package digonto-studio  Studio with every program in it
 
 Run it on the system you build for (GitHub Actions does Linux, macOS and Windows).
@@ -26,7 +26,7 @@ HOMEPAGE = "https://digonto.dev"
 # apt packages every Qt program needs on Debian / Ubuntu (the libraries themselves are inside the package)
 DEB_BASE = ["libxcb-cursor0", "libxkbcommon-x11-0", "libxcb-icccm4", "libxcb-image0", "libxcb-keysyms1",
             "libxcb-randr0", "libxcb-render-util0", "libxcb-shape0", "libxcb-xinerama0", "libegl1", "libgl1",
-            "libfontconfig1", "libdbus-1-3"]
+            "libfontconfig1", "libdbus-1-3", "libglib2.0-0t64 | libglib2.0-0"]
 
 
 def load_apps(root):
@@ -169,6 +169,12 @@ def build_deb(apps, slugs, pkg, frozen, outdir):
     shutil.rmtree(root, ignore_errors=True)
     opt = os.path.join(root, "opt", "digonto", pkg)
     shutil.copytree(frozen, opt, symlinks=True)
+    # use the system's GLib, not the build computer's: the system's GIO modules (gvfs) need the GLib they were made
+    # for ("undefined symbol: g_variant_builder_init_static" on Debian 13 with an older bundled GLib)
+    for dp, _d, fs in os.walk(opt):
+        for fn in fs:
+            if fn.split(".so")[0] in ("libglib-2.0", "libgio-2.0", "libgobject-2.0", "libgmodule-2.0", "libgthread-2.0"):
+                os.remove(os.path.join(dp, fn))
     exe = f"/opt/digonto/{pkg}/{pkg}"
     os.makedirs(os.path.join(root, "usr", "bin"))
     mimes = []
@@ -189,7 +195,7 @@ def build_deb(apps, slugs, pkg, frozen, outdir):
                 Type=Application
                 Name={a['name']}
                 Comment={a.get('comment', '')}
-                Exec=/usr/bin/{s} %F
+                Exec=/usr/bin/{s} {'%U' if a.get('urls') else '%F'}
                 Icon={s}
                 Terminal=false
                 Categories={a.get('categories', 'Utility;')}
@@ -205,6 +211,18 @@ def build_deb(apps, slugs, pkg, frozen, outdir):
                 d = os.path.join(root, "usr", "share", "icons", "hicolor", f"{size}x{size}", "apps")
                 os.makedirs(d, exist_ok=True)
                 shutil.copy2(src, os.path.join(d, f"{s}.png"))
+    # extra commands and menu entries of a program (Digonto SSH: digonto-terminal, the terminal of the system)
+    extra = main.get("deb_extra") or {}
+    for name, args in (extra.get("bin") or {}).items():
+        launcher = os.path.join(root, "usr", "bin", name)
+        with open(launcher, "w") as f:
+            f.write(f'#!/bin/sh\nexec {exe} {args} "$@"\n')
+        os.chmod(launcher, 0o755)
+    for fname, fields in (extra.get("desktop") or {}).items():
+        apps_dir = os.path.join(root, "usr", "share", "applications")
+        os.makedirs(apps_dir, exist_ok=True)
+        with open(os.path.join(apps_dir, fname), "w") as f:
+            f.write("[Desktop Entry]\n" + "".join(f"{k}={v}\n" for k, v in fields.items()))
     if mimes:
         d = os.path.join(root, "usr", "share", "mime", "packages")
         os.makedirs(d)
@@ -245,9 +263,15 @@ def build_deb(apps, slugs, pkg, frozen, outdir):
                                     "gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true\n"),
                        ("postrm", "update-desktop-database -q /usr/share/applications 2>/dev/null || true\n"
                                   "update-mime-database /usr/share/mime 2>/dev/null || true\n")):
+        body += extra.get(name, "")
         p = os.path.join(deb, name)
         with open(p, "w") as f:
             f.write("#!/bin/sh\nset -e\n" + body)
+        os.chmod(p, 0o755)
+    if extra.get("prerm"):
+        p = os.path.join(deb, "prerm")
+        with open(p, "w") as f:
+            f.write("#!/bin/sh\nset -e\n" + extra["prerm"])
         os.chmod(p, 0o755)
     os.makedirs(outdir, exist_ok=True)
     out = os.path.join(outdir, f"{pkg}_{ver}_{'arm64' if platform.machine() in ('aarch64', 'arm64') else 'amd64'}.deb")

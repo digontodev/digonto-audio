@@ -1754,3 +1754,14 @@ def open_external(target):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
         QDesktopServices.openUrl(QUrl(target) if is_url else QUrl.fromLocalFile(target))
+
+
+# ================================================================================================================
+# December 2026: the new Digonto look - glass window with our own title bar, dark Dusk colours (overrides above)
+# ================================================================================================================
+try:
+    import digonto_frame as _dg_frame
+except ImportError:            # an old copy of a program without the new look
+    _dg_frame = None
+if _dg_frame is not None:
+    _dg_frame.patch_ui(globals())
