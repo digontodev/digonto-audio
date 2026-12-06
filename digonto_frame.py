@@ -19,14 +19,16 @@ import shutil
 import subprocess
 import sys
 
-from PySide6.QtCore import QEvent, QFileSystemWatcher, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPainterPath, QPalette, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractButton, QComboBox, QHBoxLayout, QLabel, QMenuBar, QPushButton, QSizePolicy,
-                               QStyledItemDelegate, QWidget)
+from PySide6.QtCore import QElapsedTimer, QEvent, QFileSystemWatcher, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (QColor, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen,
+                           QPixmap, QPolygonF, QRadialGradient)
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
+                               QMenuBar, QPushButton, QSizePolicy, QStyledItemDelegate, QTextBrowser, QVBoxLayout,
+                               QWidget)
 
 # ------------------------------------------------------------------------------------------------ colours --
 NIGHT = "#1D1548"
-GLASS_RGB = (40, 22, 64)          # the one glass colour of Digonto OS (windows, menus, dock, top bar)
+GLASS_RGB = (31, 21, 73)          # the one glass colour of Digonto OS (windows, menus, dock, top bar)
 SOLID = "#15102F"                 # solid work areas (lists, pages)
 FIELD = "#100B26"                 # text fields
 LINE = "#3B2F6B"
@@ -138,18 +140,18 @@ def _os_id():
 
 
 def menu_place(menus_elsewhere=False):
-    """where the program's menus go:
-    'native'  macOS menu bar - and Linux desktops with a global menu (Qt exports the menus there by itself);
-    'topbar'  Digonto OS, for programs whose every command is also in the window (gear menu): the top bar's
-              standard menus are enough there;
-    'frame'   inside our title bar (Ubuntu, Debian, Windows, and Digonto OS while its top bar cannot show a
-              program's own menus)"""
+    """where the program's menus go (chosen by itself, per system):
+    'native'  macOS: the menu bar at the top of the screen;
+    'topbar'  Linux (Digonto OS and any desktop with a global menu): first tried in the top bar; if the desktop
+              cannot take them (no D-Bus app-menu registrar, e.g. Wayland) they go to our title bar;
+    'frame'   inside our title bar, right after the app name (Windows, Ubuntu, Debian ...).
+    DIGONTO_MENUS=native|topbar|frame forces one. menus_elsewhere is kept for old callers and not used."""
     forced = os.environ.get("DIGONTO_MENUS", "")
     if forced in ("native", "topbar", "frame"):
         return forced
     if MAC:
         return "native"
-    if menus_elsewhere and sys.platform.startswith("linux") and _os_id() == "digonto" and _is_gnome():
+    if sys.platform.startswith("linux"):
         return "topbar"
     return "frame"
 
@@ -219,6 +221,11 @@ GLYPH = {
     "trash": "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
     "connect": "M5 12h14M13 6l6 6-6 6",
     "key": "M15 7a4 4 0 1 1-3.5 6L5 19.5V22H2v-3l6.5-6.5A4 4 0 0 1 15 7z",
+    "undo": "M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
+    "redo": "M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13",
+    "minus": "M5 12h14",
+    "zoomin": "M12 5v14M5 12h14",
+    "zoomout": "M5 12h14",
 }
 
 
@@ -285,7 +292,7 @@ QTabBar {{ background: transparent; }}
 QTabBar::tab {{ background: transparent; color: {MUTED}; padding: 6px 12px; margin-right: 4px;
                border: 1px solid rgba(255,255,255,0.20); border-bottom: 0;
                border-top-left-radius: 8px; border-top-right-radius: 8px; }}
-QTabBar::tab:selected {{ background: {SOLID}; color: {TEXT}; border-color: rgba(255,255,255,0.26); }}
+QTabBar::tab:selected {{ background: #000000; color: {TEXT}; border-color: rgba(255,255,255,0.26); }}
 QTabBar::tab:hover:!selected {{ background: rgba(255,255,255,0.05); }}
 QTabBar::tab:bottom {{ border: 1px solid rgba(255,255,255,0.20); border-top: 0; border-radius: 0;
                border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }}
@@ -449,6 +456,21 @@ def tool_button(icon, tip, text=""):
     return b
 
 
+def bottom_tabs(bar):
+    """tabs that hang below their page (Sheets): the same outline as the + below them (open on top, rounded below)"""
+    from PySide6.QtWidgets import QTabBar
+    bar.setShape(QTabBar.RoundedSouth)
+    bar.setDrawBase(False)
+    bar.setStyleSheet(
+        "/*dg-keep*/ QTabBar::tab, QTabBar::tab:bottom { background: transparent; color: #C9B6DA; padding: 0 16px;"
+        " margin-right: 4px; min-height: 30px; max-height: 30px; border: 1px solid rgba(255,255,255,0.20); border-top: 0;"
+        " border-top-left-radius: 0; border-top-right-radius: 0;"
+        " border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }"
+        " QTabBar::tab:selected { background: #000000; color: #FFD08A; font-weight: 600; border-color: rgba(255,255,255,0.26); }"
+        " QTabBar::tab:hover:!selected { background: rgba(255,255,255,0.05); }")
+    snug_tabs(bar)
+
+
 def new_tab_button(callback=None, tip="New tab", bottom=False):
     """the + right after the last tab: a small tab of its own (the same in every Digonto program);
     bottom=True for tabs that hang below their page (Sheets)"""
@@ -468,8 +490,9 @@ def new_tab_button(callback=None, tip="New tab", bottom=False):
 class CornerClose(QAbstractButton):
     """the x of a tab, in the tab's top-right corner: the same distance from the top and from the right edge"""
 
-    SIZE = 17                     # the x itself
-    GAP = 6                       # from the tab's top edge and right edge (to the drawn x)
+    SIZE = 15                     # the x itself (Razaur 2026-12-06: 15 is final)
+    GAP = 6                       # from the tab's top edge (to the drawn x)
+    GAP_RIGHT = 4                 # from the tab's right edge (Razaur: a bit closer to the right edge)
 
     def __init__(self, callback=None, tip="Close tab"):
         super().__init__()
@@ -495,7 +518,7 @@ class CornerClose(QAbstractButton):
                     top = r.top() + int(bar.property("dg_tab_top") or 8)        # the visible tab starts below its margin
                     right = r.right() - int(bar.property("dg_tab_right") or 4)
                     k = self.SIZE * 0.3                       # half the drawn x
-                    gx = right - self.GAP - k - self.SIZE / 2 - 1  # the x itself: GAP from the right edge ...
+                    gx = right - self.GAP_RIGHT - k - self.SIZE / 2 - 1  # the x itself: GAP_RIGHT from the right edge ...
                     gy = top + self.GAP + k - self.SIZE / 2 - 1    # ... and the same GAP from the top edge
                     x0, y0 = gx - self.x(), gy - self.y()
                     break
@@ -536,6 +559,63 @@ class _Snug(QObject):
             if bar.maximumWidth() != w:
                 bar.setMaximumWidth(w)
         return False
+
+
+class _Follow(QObject):
+    def __init__(self, bar, button):
+        super().__init__(bar)
+        self.bar, self.button = bar, button
+
+    def eventFilter(self, obj, ev):
+        if ev.type() in (QEvent.LayoutRequest, QEvent.Resize, QEvent.Move, QEvent.Show, QEvent.Paint):
+            QTimer.singleShot(0, self.place)
+        return False
+
+    def place(self):
+        bar, b = self.bar, self.button
+        try:
+            n = bar.count()
+        except RuntimeError:
+            return
+        b.setVisible(bar.isVisible())
+        x = bar.x() + (bar.tabRect(n - 1).right() + 1 if n else 0)
+        y = bar.y() + bar.height() - b.height()
+        if b.pos().x() != x or b.pos().y() != y:
+            b.move(x, y)
+        b.raise_()
+
+
+def plus_after_tabs(tabwidget, callback, tip="New tab"):
+    """a QTabWidget: the Digonto + right after its last tab"""
+    bar = tabwidget.tabBar()
+    b = new_tab_button(callback, tip)
+    b.setParent(bar.parentWidget())
+    f = _Follow(bar, b)
+    bar.installEventFilter(f)
+    b._dg_follow = f
+    QTimer.singleShot(0, f.place)
+    return b
+
+
+def corner_close_tabs(tabwidget, close):
+    """our x in the top-right corner of every tab of a QTabWidget; close(index) is called"""
+    from PySide6.QtWidgets import QTabBar
+    bar = tabwidget.tabBar()
+    tabwidget.setTabsClosable(False)
+
+    def fit(*_):
+        for i in range(bar.count()):
+            if not isinstance(bar.tabButton(i, QTabBar.RightSide), CornerClose):
+                w = tabwidget.widget(i)
+                bar.setTabButton(i, QTabBar.RightSide,
+                                 CornerClose(lambda _=False, w=w: close(tabwidget.indexOf(w))))
+    model = getattr(tabwidget, "_dg_cc", None)
+    if model is None:
+        tabwidget._dg_cc = fit
+        bar.tabBarClicked.connect(fit)
+        tabwidget.currentChanged.connect(fit)
+    fit()
+    return fit
 
 
 def snug_tabs(bar):
@@ -718,6 +798,9 @@ class Frame(QObject):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
         v.addWidget(self.titlebar)
+        self.toolbar = ToolRow()
+        self.toolbar.hide()
+        v.addWidget(self.toolbar)
         self._body = v
         if old is not None:
             v.addWidget(old, 1)
@@ -729,9 +812,9 @@ class Frame(QObject):
         self._box = box
 
     def set_body(self, w):
-        """replace what is under the title bar"""
-        while self._body.count() > 1:
-            it = self._body.takeAt(1)
+        """replace what is under the title bar (and its tool bar)"""
+        while self._body.count() > 2:
+            it = self._body.takeAt(2)
             if it.widget():
                 it.widget().setParent(None)
         self._body.addWidget(w, 1)
@@ -748,24 +831,22 @@ class Frame(QObject):
             src.setNativeMenuBar(True)
             self._mb = src
             return
-        if self._place == "frame" and sys.platform.startswith("linux") and not os.environ.get("DIGONTO_MENUS"):
-            src.setNativeMenuBar(True)              # a desktop with a global menu (D-Bus app menu) takes them
+        if self._place == "topbar":
+            src.setNativeMenuBar(True)              # the top bar (D-Bus app menu) takes them if it can
             if src.isNativeMenuBar():
                 self._mb = src
                 return
+            self._place = "frame"                   # no top bar for program menus here -> our title bar
         src.setNativeMenuBar(False)
         src.hide()
         src.setMaximumHeight(0)
-        if self._place == "frame":
-            mb = QMenuBar()
-            mb.setNativeMenuBar(False)
-            mb.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
-            mb.setFixedHeight(30)
-            self.titlebar.menu_slot.addWidget(mb, 0, Qt.AlignVCenter)
-            self._mirror = _MenuMirror(src, mb)
-            self._mb = mb
-        else:
-            self._mb = src           # Digonto OS: the top bar shows the menus
+        mb = QMenuBar()
+        mb.setNativeMenuBar(False)
+        mb.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        mb.setFixedHeight(30)
+        self.titlebar.menu_slot.addWidget(mb, 0, Qt.AlignVCenter)
+        self._mirror = _MenuMirror(src, mb)
+        self._mb = mb
 
     def set_subtitle(self, text):
         self.titlebar.sub.setText(text)
@@ -867,6 +948,160 @@ class Frame(QObject):
             w.setCursor(Qt.SizeVerCursor)
         else:
             w.unsetCursor()
+
+
+class ToolRow(QWidget):
+    """the tool bar under the title bar (prototype): named outline buttons on the left, the main action (sunset)
+    and the white gear on the right"""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(50)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(12, 0, 12, 0)
+        h.setSpacing(6)
+        self.left = QHBoxLayout()
+        self.left.setSpacing(6)
+        self.right = QHBoxLayout()
+        self.right.setSpacing(6)
+        h.addLayout(self.left)
+        h.addStretch(1)
+        h.addLayout(self.right)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setPen(QPen(QColor(255, 255, 255, 26), 1))
+        p.drawLine(0, self.height() - 1, self.width(), self.height() - 1)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        QTimer.singleShot(0, self.adapt)
+
+    def adapt(self):
+        """adaptive: when the row gets too narrow, Open / Save / Print … show only their icons"""
+        labelled = [b for b in self.findChildren(QPushButton) if b.property("dg_label")]
+        if not labelled:
+            return
+        full = all(b.text().strip() for b in labelled)
+        if full:
+            need = self.layout().sizeHint().width()
+            if need > self.width():
+                for b in labelled:
+                    b.setText("")
+                    b.setFixedWidth(36)
+                    b.setToolTip(b.property("dg_label") + " – " + (b.toolTip() or ""))
+                self._spare = need
+        else:
+            spare = getattr(self, "_spare", 0)
+            if spare and self.width() >= spare:
+                for b in labelled:
+                    b.setMinimumWidth(0)
+                    b.setMaximumWidth(16777215)
+                    b.setText("  " + b.property("dg_label"))
+                    b.setToolTip(b.toolTip().split(" – ", 1)[-1])
+                self._spare = 0
+
+
+_LABELS = {"new": "New", "open": "Open", "save": "Save", "export": "Export", "print": "Print", "find": "Find",
+           "folder": "Folder", "record": "Record", "copy": "Copy"}
+
+
+class TopRail(QWidget):
+    """replaces the old left icon bar of digonto_ui (Rail): the same buttons, now in the tool bar under the title bar
+    like the prototype. Same API: buttons{}, button(key), set_enabled(keys, flag)."""
+
+    def __init__(self, items, bottom=(), width=58, icon_fn=None):
+        super().__init__()
+        self.setFixedSize(0, 0)
+        self.buttons = {}
+        self._left, self._right = [], []
+        self._placed = False
+        icon_fn = icon_fn or (lambda kind, size: None)
+        for it in items:
+            if it is None:
+                self._left.append(None)
+                continue
+            if isinstance(it, QWidget):                 # a ready widget (a zoom label, a combo box …)
+                self._left.append(it)
+                continue
+            key, kind, tip, fn = it
+            label = _LABELS.get(key, "")
+            b = QPushButton(("  " + label) if label else "")
+            ic = stroke_icon(GLYPH[kind], 18, TEXT, 1.8) if kind in GLYPH and kind not in ("folder", "pen") \
+                else icon_fn(kind, 18)
+            if ic is not None:
+                b.setIcon(ic)
+                b.setIconSize(QSize(16, 16))
+            b.setToolTip(tip)
+            b.setAccessibleName(tip)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setFixedHeight(32)
+            if not label:
+                b.setFixedWidth(36)
+                b.setStyleSheet("padding: 0;")
+            elif key != "export":
+                b.setProperty("dg_label", label)
+            if fn:
+                b.clicked.connect(fn)
+            self.buttons[key] = b
+            if key == "export":
+                b.setText("  Export")
+                primary(b)
+                b.setStyleSheet("padding: 4px 16px;")
+                self._right.append(b)
+            else:
+                self._left.append(b)
+        for it in bottom:
+            if it is None:
+                continue
+            key, kind, tip, fn = it
+            b = gear_button(tip) if kind == "settings" else QPushButton()
+            if kind != "settings":
+                ic = icon_fn(kind, 18)
+                if ic is not None:
+                    b.setIcon(ic)
+                b.setToolTip(tip)
+                b.setFixedSize(36, 32)
+            if fn:
+                b.clicked.connect(fn)
+            self.buttons[key] = b
+            self._right.append(b)
+
+    def button(self, key):
+        return self.buttons[key]
+
+    def set_enabled(self, keys, flag):
+        for k in keys:
+            if k in self.buttons:
+                self.buttons[k].setEnabled(flag)
+
+    def _place(self):
+        if self._placed:
+            return True
+        fr = getattr(self.window(), "_dg_frame", None)
+        if fr is None:
+            return False
+        row = fr.toolbar
+        prev_sep = True
+        for b in self._left:
+            if b is None:
+                if not prev_sep:
+                    row.left.addSpacing(10)
+                prev_sep = True
+                continue
+            row.left.addWidget(b)
+            prev_sep = False
+        for b in self._right:
+            row.right.addWidget(b)
+        row.show()
+        self._placed = True
+        return True
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not self._place():
+            QTimer.singleShot(0, self._place)
 
 
 class GlassPanel(QWidget):
@@ -1007,7 +1242,18 @@ def dark_css(css):
 
     def decl(m):
         return f"{m.group(1)}:{_map_value(m.group(1), m.group(2))}"
-    out = _DECL.sub(decl, css)
+
+    def block(text):
+        # #2A1241 is the dark text ON the sunset buttons: it stays there, everywhere else it becomes light
+        sunset = "#FF6F8E" in text.upper() or "#FF86A1" in text.upper() or "#FFB05A" in text.upper()
+        out = _DECL.sub(decl, text)
+        if not sunset:
+            out = _re.sub(r"(?i)(?<![-\w])(color\s*:\s*)#2A1241", r"\1" + TEXT, out)
+        return out
+    if "{" in css:
+        out = _re.sub(r"\{([^{}]*)\}", lambda m: "{" + block(m.group(1)) + "}", css)
+    else:
+        out = block(css)
     # the main window itself shows the glass (painted by the frame)
     return _re.sub(r"((?:QMainWindow|QMenuBar)\s*\{[^}]*?background(?:-color)?\s*:\s*)[^;}]+", r"\1transparent", out)
 
@@ -1045,12 +1291,338 @@ def install_dark_styles():
     _QW._dg_dark = True
 
 
+# ------------------------------------------------------------------------------- horizon animation --
+_H_NIGHT, _H_PLUM, _H_WINE, _H_PINK, _H_AMBER = "#1D1548", "#4A1F6E", "#8A2150", "#FF6F8E", "#FFB05A"
+CYCLE = 90.0          # seconds for one sunrise + sunset
+
+
+class Horizon:
+    """the Digonto horizon (Studio installer, OS wallpaper): dusk sky, stars, sun over the water"""
+    def __init__(self):
+        self._sky = None
+        self._glow = None
+
+    def _sky_layer(self, w, h):
+        if self._sky is None or self._sky.size().width() != w or self._sky.size().height() != h:
+            pm = QPixmap(w, h)
+            p = QPainter(pm)
+            sky = QLinearGradient(0, 0, 0, h)
+            sky.setColorAt(0, QColor(_H_NIGHT))
+            sky.setColorAt(0.6, QColor(_H_PLUM))
+            sky.setColorAt(1, QColor(_H_WINE))
+            p.fillRect(0, 0, w, h, sky)
+            horizon = h * 0.64
+            water = QLinearGradient(0, horizon, 0, h)
+            water.setColorAt(0, QColor(110, 30, 90))
+            water.setColorAt(1, QColor(_H_NIGHT))
+            p.fillRect(QRectF(0, horizon, w, h - horizon), water)
+            p.end()
+            self._sky = pm
+        return self._sky
+
+    def paint(self, p: QPainter, w: int, h: int, t: float):
+        """draw one frame; t = seconds since start"""
+        p.setRenderHint(QPainter.Antialiasing)
+        p.drawPixmap(0, 0, self._sky_layer(w, h))
+        horizon = h * 0.64
+        u = h / 800.0
+        r = 70 * u
+        # the sun: slow ease up and down around the horizon line
+        phase = (t % CYCLE) / CYCLE
+        lift = 0.5 - 0.5 * math.cos(phase * 2 * math.pi)          # 0 -> 1 -> 0
+        ease = lift * lift * (3 - 2 * lift)
+        sx = w / 2
+        sy = horizon + r - ease * (r + 120 * u)
+        gs = int(840 * u)
+        if self._glow is None or self._glow.width() != gs:
+            self._glow = QPixmap(gs, gs)
+            self._glow.fill(Qt.transparent)
+            gp = QPainter(self._glow)
+            rg = QRadialGradient(QPointF(gs / 2, gs / 2), gs / 2)
+            rg.setColorAt(0, QColor(255, 176, 90, 150))
+            rg.setColorAt(1, QColor(255, 111, 142, 0))
+            gp.fillRect(0, 0, gs, gs, rg)
+            gp.end()
+        if ease > 0.01:
+            p.setOpacity(ease)
+            p.drawPixmap(int(sx - gs / 2), int(sy - gs / 2), self._glow)
+            p.setOpacity(1)
+        p.save()
+        p.setClipRect(QRectF(0, 0, w, horizon))
+        g = QLinearGradient(0, sy - r, 0, sy + r)
+        g.setColorAt(0, QColor(_H_AMBER))
+        g.setColorAt(1, QColor(_H_PINK))
+        p.setPen(Qt.NoPen)
+        p.setBrush(g)
+        p.drawEllipse(QPointF(sx, sy), r, r)
+        p.restore()
+        # stars, brighter while the sun is down
+        p.setPen(Qt.NoPen)
+        for i in range(70):
+            x = ((i * 89) % 400) / 400 * w
+            y = ((i * 53) % 97) / 97 * horizon * 0.75 + 6
+            a = int((70 + 70 * math.sin(t * 1.6 + i)) * (1.15 - ease))
+            p.setBrush(QColor(255, 255, 255, max(0, min(255, a))))
+            s = (1.7 if i % 5 == 0 else 1.1) * max(1.0, u)
+            p.drawEllipse(QPointF(x, y), s, s)
+        # horizon line and moving waves
+        p.setPen(QPen(QColor(255, 190, 130, 220), max(1.5, 2 * u)))
+        p.drawLine(QPointF(0, horizon), QPointF(w, horizon))
+        step = max(16, int(w / 80))
+        for k in range(9):
+            y = horizon + (10 + k * k * 5.5) * u
+            amp = (1.5 + k * 0.7) * u
+            pts = QPolygonF([QPointF(x, y + amp * math.sin(x / ((30.0 + k * 6) * u) + t * (0.9 + k * 0.2) + k))
+                             for x in range(0, w + step, step)])
+            pen = QPen(QColor(255, 160, 120, max(10, 80 - k * 8)), 1)
+            pen.setCosmetic(True)            # thin lines take the fast drawing path
+            p.setPen(pen)
+            p.drawPolyline(pts)
+        # reflection of the sun
+        vis = max(0.0, min(1.0, (horizon - (sy - r)) / (2 * r)))
+        p.setPen(Qt.NoPen)
+        for k in range(12):
+            rw = (r * 1.6 - k * 8 * u) + 8 * u * math.sin(t * 2.4 + k * 1.7)
+            if rw <= 4:
+                continue
+            a = int((150 - k * 11) * vis)
+            p.setBrush(QColor(255, 180, 110, max(0, a)))
+            yy = horizon + (6 + k * (7 + k * 0.9)) * u
+            p.drawRoundedRect(QRectF(sx - rw / 2 + 4 * u * math.sin(t * 1.6 + k), yy, rw, 3 * u), 1.5, 1.5)
+
+
+# ------------------------------------------------------------------------------------------- the widget --
+
+
+class HorizonView(QWidget):
+    """the horizon, calm and light on the computer: about 15 frames a second, only while it can be seen,
+    the window is in front and the terminal is quiet; a still picture with 'reduce motion'."""
+
+    FPS = 15
+
+    def __init__(self, parent=None, still=False):
+        super().__init__(parent)
+        self.h = Horizon()
+        self.still = still
+        self.clock = QElapsedTimer()
+        self.clock.start()
+        self.t0 = 30.0              # start with the sun a little above the water
+        self.paused_at = None
+        self.busy_until = 0
+        self.timer = QTimer(self, interval=int(1000 / self.FPS), timeout=self._tick)
+        self.setMinimumHeight(120)
+
+    def t(self):
+        if self.paused_at is not None:
+            return self.paused_at
+        return self.t0 + self.clock.elapsed() / 1000.0
+
+    def poke_busy(self, ms=1500):
+        """the terminal is printing: stand still for a moment"""
+        self.busy_until = self.clock.elapsed() + ms
+
+    def _should_run(self):
+        w = self.window()
+        return (not self.still and not reduce_motion() and self.isVisible() and w is not None and w.isActiveWindow()
+                and not w.isMinimized())
+
+    def sync(self):
+        """start or stop the timer (call on show/hide/activate changes)"""
+        run = self._should_run()
+        if run and not self.timer.isActive():
+            if self.paused_at is not None:
+                self.t0 = self.paused_at - self.clock.elapsed() / 1000.0
+                self.paused_at = None
+            self.timer.start()
+        elif not run and self.timer.isActive():
+            self.timer.stop()
+            self.paused_at = self.t()
+        self.update()
+
+    def _tick(self):
+        if self.clock.elapsed() < self.busy_until:
+            return
+        self.update()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        QTimer.singleShot(0, self.sync)
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.sync()
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QPainter, QPainterPath
+        p = QPainter(self)
+        path = QPainterPath()
+        path.addRoundedRect(self.rect(), 14, 14)
+        p.setClipPath(path)
+        self.h.paint(p, self.width(), self.height(), self.t())
+        p.end()
+
+
+# ------------------------------------------------------------------------------- About (every app) --
+class AboutWindow(QDialog):
+    """the same About window in every Digonto app (600 x 400 glass): on the left the panel of SSH guest mode (the
+    big app logo, its name, the horizon animation), on the right the version and the text; the round close button
+    in the top-right corner (same gap from the top and the right)"""
+
+    def __init__(self, parent, name, version, html, icon=None):
+        super().__init__(parent)
+        self.setWindowTitle("About " + name)
+        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setFixedSize(600, 400)
+        self._drag = None
+        icon = icon or (parent.windowIcon() if parent is not None else None) or QApplication.windowIcon()
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+        left = GlassPanel(border="right")
+        left.setFixedWidth(210)
+        lv = QVBoxLayout(left)
+        lv.setContentsMargins(14, 18, 14, 14)
+        lv.setSpacing(12)
+        logo = QLabel()
+        if icon is not None and not icon.isNull():
+            pm = icon.pixmap(128, 128)
+            pm.setDevicePixelRatio(2)
+            logo.setPixmap(pm)
+        logo.setAlignment(Qt.AlignCenter)
+        lv.addWidget(logo)
+        nm = QLabel(name)
+        nm.setAlignment(Qt.AlignCenter)
+        nm.setStyleSheet(f"/*dg-keep*/ color:{TEXT}; font-weight:700; font-size:14px; background:transparent;")
+        lv.addWidget(nm)
+        self.hz = HorizonView(left)
+        lv.addWidget(self.hz, 1)
+        h.addWidget(left)
+        right = QVBoxLayout()
+        right.setContentsMargins(22, 22, 22, 16)
+        right.setSpacing(8)
+        title = QLabel(f"<span style='font-size:20px; font-weight:700; color:{TEXT}'>{name}</span>"
+                       + (f"<br><span style='color:{MUTED}; font-size:13px'>Version {version}</span>" if version else ""))
+        title.setStyleSheet("/*dg-keep*/ background:transparent;")
+        right.addWidget(title)
+        txt = QTextBrowser()
+        txt.setOpenExternalLinks(True)
+        txt.setFrameShape(QFrame.NoFrame)
+        txt.setStyleSheet(f"/*dg-keep*/ QTextBrowser {{ background:transparent; color:{TEXT}; font-size:13px; border:none; }}")
+        txt.document().setDefaultStyleSheet(f"p {{ margin:0 0 8px 0; }} a {{ color:{AMBER}; }} b {{ color:{AMBER_LIGHT}; }}")
+        txt.setHtml(html)
+        txt.document().setDocumentMargin(0)
+        right.addWidget(txt, 1)
+        foot = QLabel()                          # the Digonto wordmark of the header logo (Eagle Lake + Ekushey Sharifa)
+        foot.setStyleSheet("/*dg-keep*/ background:transparent;")
+        banner = QPixmap(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "digonto-banner.png"))
+        if not banner.isNull():
+            word = banner.copy(int(banner.width() * 0.44), 0, int(banner.width() * 0.56), banner.height())
+            word = word.scaledToHeight(84, Qt.SmoothTransformation)
+            word.setDevicePixelRatio(2)
+            foot.setPixmap(word)
+        else:
+            foot.setText("Digonto · দিগন্ত")
+        right.addWidget(foot)
+        h.addLayout(right, 1)
+        self.close_btn = Dot("close", "Close")
+        self.close_btn.setParent(self)
+        self.close_btn.clicked.connect(self.accept)
+        g = 12                                       # the round button: 12 px from the top and from the right
+        self.close_btn.move(self.width() - g - 7 - 11, g + 7 - 11)   # Dot: 22 px box, 7 px radius in the middle
+        self.close_btn.raise_()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        f = getattr(self.parentWidget().window(), "_dg_frame", None) if self.parentWidget() is not None else None
+        a = f.alpha() if f is not None else 97
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        p.setBrush(QColor(*GLASS_RGB, int(255 * a / 100)))
+        p.drawRoundedRect(r, 14, 14)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            h = self.windowHandle()
+            if h is not None and h.startSystemMove():
+                return
+            self._drag = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+
+    def mouseMoveEvent(self, e):
+        if self._drag is not None:
+            self.move(e.globalPosition().toPoint() - self._drag)
+
+    def mouseReleaseEvent(self, e):
+        self._drag = None
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.accept()
+        else:
+            super().keyPressEvent(e)
+
+
+def about_window(parent, name, version, html, icon=None):
+    """show the shared About window (modal)"""
+    d = AboutWindow(parent, name, version, html, icon)
+    d.exec()
+
+
+def _about_from_old(parent, title, text, icon=None):
+    """the old digonto_ui.about_dialog(parent, title, text): find name + version in the old html"""
+    import re
+    name = QApplication.applicationDisplayName() or title.replace("About ", "")
+    version = ""
+    m = re.search(r"<h3>(.*?)</h3>", text, re.S) or re.search(r"<b>(.*?)</b>(?: *[0-9][0-9.]*)?(?:<br>)?", text, re.S)
+    if m:
+        head = re.sub(r"<[^>]+>", "", m.group(0)).strip()
+        mv = re.search(r"\bv?([0-9][0-9A-Za-z.\-]*)\s*$", head)
+        if mv:
+            version = mv.group(1)
+        text = text.replace(m.group(0), "", 1)
+    text = re.sub(r"^(\s*<br>)+", "", text.strip())
+    about_window(parent, name, version, text, icon)
+
+
+def _patch_panel_block(PB):
+    """the side panels (Audio, Images, Vector …): like the prototype's glass sections, small muted titles"""
+    if PB is None or getattr(PB, "_dg_patched", False):
+        return
+    PB._dg_patched = True
+    orig_init, orig_hr = PB.__init__, getattr(PB, "_hr", None)
+
+    def look(self):
+        self.setStyleSheet("/*dg-keep*/ #pblock{border:none; border-bottom:1px solid rgba(255,255,255,0.08);"
+                           " background:transparent;}")
+        self.head.setStyleSheet("/*dg-keep*/ #phead{background:transparent;}")
+        for lb in self.head.findChildren(QLabel):
+            lb.setText(lb.text().upper())
+            lb.setStyleSheet("/*dg-keep*/ color:#BBA6CF; font-size:11px; font-weight:700; letter-spacing:1px;"
+                             " background:transparent; padding-top:6px;")
+        self.arrow.setStyleSheet("/*dg-keep*/ QToolButton{color:#BBA6CF; font-size:14px; border:none; background:transparent;}"
+                                 " QToolButton:hover{color:#FFFFFF;}")
+
+    def init(self, *a, **k):
+        orig_init(self, *a, **k)
+        look(self)
+    PB.__init__ = init
+    if orig_hr is not None:
+        def hr(self, e):
+            orig_hr(self, e)
+            look(self)
+        PB._hr = hr
+
+
 def patch_ui(ns):
     """digonto_ui.py (any of its versions) -> the new look. ns = the globals() of digonto_ui"""
     from PySide6.QtWidgets import QApplication as _QA, QVBoxLayout as _V, QWidget as _W
     ns["light_palette"] = dark_palette
     ns["THEME_QSS"] = THEME_QSS
     ns["GREEN"] = "#FF8FA3"
+    if "about_dialog" in ns:
+        ns["about_dialog"] = _about_from_old          # the shared About window (400 x 600, horizon)
+    _patch_panel_block(ns.get("PanelBlock"))
     old_setup = ns.get("setup_app")
 
     def apply_dark(app):
@@ -1186,6 +1758,14 @@ QPushButton#dgPlain {{ background: transparent; border: 1px solid rgba(255,255,2
                        color: {TEXT}; font-weight: 600; }}
 QPushButton#dgPlain:hover {{ background: rgba(255,255,255,0.08); }}
 """
+    old_rail = ns.get("Rail")
+    if old_rail is not None and not getattr(old_rail, "_dg", False):
+        def Rail(items, bottom=(), width=58, *a, **k):
+            if _QA.applicationName() in ("Digonto Browser",):
+                return old_rail(items, bottom, width, *a, **k)
+            return TopRail(items, bottom, width, icon_fn=lambda kind, size: ns["line_icon"](kind, size, TEXT))
+        Rail._dg = True
+        ns["Rail"] = Rail
     ns["_HELP_CSS"] = (f"<style>h3{{color:{AMBER_LIGHT}; margin:14px 0 4px 0; font-size:14px;}} p{{margin:4px 0;}} li{{margin:3px 0;}} "
                        f"td{{padding:3px 10px 3px 0; vertical-align:top;}} td.k{{font-weight:600; color:{AMBER_LIGHT}; "
                        "white-space:nowrap; padding-right:18px;}</style>")

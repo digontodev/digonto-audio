@@ -8,16 +8,17 @@ from PySide6.QtWidgets import QHBoxLayout, QScrollBar, QSizePolicy, QVBoxLayout,
 
 from . import dsp
 
-BG = QColor("#1A1442")
-WAVE = QColor("#FF8FA8")
-WAVE_DIM = QColor("#C2395C")
-GRID = QColor("#3A2060")
-SEL = QColor(255, 255, 255, 46)
-SEL_EDGE = QColor("#FFFFFF")
-CURSOR = QColor("#FFD54A")
-PLAY = QColor("#FF5A4A")
+BG = QColor("#120C28")                 # the solid work area (prototype)
+WAVE = QColor("#CDB8E6")               # lavender wave, the selected part amber
+WAVE_SEL = QColor("#FFB347")
+WAVE_DIM = QColor("#8F7BB0")
+GRID = QColor("#2A2050")
+SEL = QColor(255, 179, 71, 26)
+SEL_EDGE = QColor("#FFB347")
+CURSOR = QColor("#FF7A59")
+PLAY = QColor("#FF7A59")
 MARK = QColor("#4AA8FF")
-RULER_BG = QColor("#150F3A")
+RULER_BG = QColor("#120C28")
 RULER_TX = QColor("#AC9CB8")
 RULER_H = 24
 
@@ -335,11 +336,18 @@ class WaveView(QWidget):
             else:
                 mn, mx = mins[:, c], maxs[:, c]
             xs = x0 + np.arange(cols) * ((b - a) / self.spp / max(cols, 1))
-            p.setPen(QPen(WAVE, 1))
+            pen_n, pen_s = QPen(WAVE, 1), QPen(WAVE_SEL, 1)
+            p.setPen(pen_n)
+            sa, sb = (self.f2x(self.sel[0]), self.f2x(self.sel[1])) if self.sel else (1e9, -1e9)
+            in_sel = False
             ys0 = mid - np.clip(mx, -1, 1) * amp
             ys1 = mid - np.clip(mn, -1, 1) * amp
             for i in range(cols):
                 xi = xs[i]
+                now = sa <= xi <= sb
+                if now != in_sel:
+                    p.setPen(pen_s if now else pen_n)
+                    in_sel = now
                 y0, y1 = ys0[i], ys1[i]
                 if y1 - y0 < 1:
                     y1 = y0 + 1

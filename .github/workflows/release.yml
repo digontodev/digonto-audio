@@ -1,6 +1,6 @@
 # Builds the standalone installers of this program on GitHub's own computers and puts them on the Releases page.
 #   Linux  .deb  (Ubuntu / Debian, 64-bit)
-#   macOS  .dmg  (Intel build; also runs on Apple silicon)
+#   macOS  -macos-mchip.dmg (Apple chip, native) and -macos-intel.dmg (Intel Macs)
 #   Windows .exe (installer, 64-bit)
 # Start it: on the Actions page press \"Run workflow\" and tick \"Publish\" (or push a tag like v1.2.3).
 name: Release
@@ -26,7 +26,8 @@ jobs:
         include:
           - os: ubuntu-24.04      # the Qt libraries need Ubuntu 24.04 / Debian 13 or newer
           - os: windows-latest
-          - os: macos-15-intel    # all Macs: runs natively on Intel, through Rosetta 2 on Apple silicon
+          - os: macos-15-intel    # Intel Macs
+          - os: macos-15          # Apple chip Macs (M1 and newer): native, no Rosetta (Rosetta goes away from macOS 28)
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -50,15 +51,15 @@ jobs:
       - name: Build
         shell: bash
         run: python src/digonto-audio/packaging/build.py --root src --apps digonto-audio --out dist
-      - name: Fixed-name copy (stable download link for digonto.dev)
+      - name: Fixed names (4 files per release; stable download links for digonto.dev)
         shell: bash
         run: |
           N="${{ github.event.repository.name }}"
           for f in dist/*; do
             case "$f" in
-              *.exe) cp "$f" "dist/$N-windows.exe" ;;
-              *.dmg) cp "$f" "dist/$N-macos.dmg" ;;
-              *.deb) cp "$f" "dist/$N-linux.deb" ;;
+              *.exe) mv "$f" "dist/$N-windows.exe" ;;
+              *.dmg) if [ "$RUNNER_ARCH" = "ARM64" ]; then mv "$f" "dist/$N-macos-mchip.dmg"; else mv "$f" "dist/$N-macos-intel.dmg"; fi ;;
+              *.deb) mv "$f" "dist/$N-linux.deb" ;;
             esac
           done
           ls -la dist
@@ -92,8 +93,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           body: |
             Offline installers - no account, no internet needed.
-            - Windows 10/11: the `.exe` setup
-            - macOS 13 or newer (Intel and Apple silicon): the `.dmg`
+            - Windows 10/11: `-windows.exe`
+            - macOS 13 or newer: `-macos-mchip.dmg` for Apple chip Macs (M1 and newer), `-macos-intel.dmg` for Intel Macs
               First start: System Settings > Privacy & Security > Open Anyway (not signed by Apple yet).
-            - Ubuntu 24.04+ / Debian 13+: the `.deb`
+            - Ubuntu 24.04+ / Debian 13+: `-linux.deb`
           files: dist/*

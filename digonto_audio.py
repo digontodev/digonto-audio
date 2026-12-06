@@ -9,7 +9,7 @@ sys.path.insert(0, HERE)
 
 import numpy as np
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QFont, QKeySequence
+from PySide6.QtGui import QAction, QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (QMenu, QApplication, QCheckBox, QComboBox, QDockWidget, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QListWidget,
                                QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSlider, QTabWidget, QToolBar, QVBoxLayout, QWidget)
 
@@ -312,6 +312,13 @@ class Main(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setDrawBase(False)
+        self.tabs.setStyleSheet("QTabWidget::pane{border:none;} QTabWidget::tab-bar{left:10px; border:none;}"
+                                " QTabBar{background:transparent; border:none;}"
+                                " QTabBar::tab{padding:1px 2px 1px 12px; margin:8px 4px 0 0; min-width:60px;}")
+        self._dgf = getattr(ui, "_dg_frame", None)       # the shared Digonto tabs: x in the corner, + after the last tab
+        if self._dgf is not None:
+            self._plus = self._dgf.plus_after_tabs(self.tabs, self.open_dialog, "Open a sound in a new tab (Ctrl+O)")
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(lambda _: self.refresh_all())
         self.bar = self._build_bar()
@@ -328,20 +335,17 @@ class Main(QMainWindow):
         self.centre.addWidget(self.tabs)
         self.inner.setCentralWidget(self.centre)
         self.rail = ui.Rail(
-            [("new", "new", "New sound (Ctrl+N)", self.new_sound),
-             ("open", "open", "Open (Ctrl+O)", self.open_dialog),
+            [("open", "open", "Open (Ctrl+O)", self.open_dialog),
              ("save", "save", "Save project (Ctrl+S)", self.save),
-             ("export", "export", "Save as / export", self.rail_export),
              None,
-             ("record", "record", "Record from the microphone", self.record),
-             ("play", "play", "Play / pause (Space)", self.toggle_play)],
+             self.bar,
+             ("export", "export", "Save as / export", self.rail_export)],
             [("settings", "settings", "Settings and help", self.rail_settings)])
         central = QWidget()
         cl = QVBoxLayout(central)
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(0)
         cl.addWidget(hd)
-        cl.addWidget(self.bar)
         body = QHBoxLayout()
         body.setSpacing(0)
         body.addWidget(self.rail)
@@ -356,7 +360,8 @@ class Main(QMainWindow):
         self.history_panel = HistoryPanel(self)
         self.stack = ui.PanelStack("Digonto", "Audio")
         self.sections = {}
-        for title, w in (("Levels", self.meter), ("Selection", self.sel_panel), ("Equalizer", self.eq), ("Markers", self.markers_panel),
+        self.fx_quick = self._quick_effects()
+        for title, w in (("Effects", self.fx_quick), ("Levels", self.meter), ("Selection", self.sel_panel), ("Equalizer", self.eq), ("Markers", self.markers_panel),
                          ("History", self.history_panel)):
             self.sections[title] = self.stack.add(title, w)
         self.stack.restore()
@@ -375,61 +380,139 @@ class Main(QMainWindow):
         sb.addWidget(self.lbl_cursor, 1)
         sb.addPermanentWidget(self.lbl_info)
 
-    def _build_bar(self):
-        bar = QWidget()
-        bar.setStyleSheet("QWidget#tb{background:#F2EDF7; border-bottom:1px solid #CEC8D3;}")
-        bar.setObjectName("tb")
-        h = QHBoxLayout(bar)
-        h.setContentsMargins(8, 4, 8, 4)
-        h.setSpacing(4)
+    def _quick_effects(self):
+        """EFFECTS (prototype): the most used effects, one click each; all others are in the Effects menu"""
+        from akit.effects import EFFECTS
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(4, 0, 4, 6)
+        v.setSpacing(2)
+        dgf = getattr(ui, "_dg_frame", None)
+        picks = (("Equalizer", "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6", None),
+                 ("Noise remover", "M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8",
+                  "Remove background noise"),
+                 ("Echo", "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3", "Echo"),
+                 ("Louder", "M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6", "Make quiet audio louder"),
+                 ("Voice and music split", "M4 4h6v16H4zM14 4h6v16h-6z", "Keep only the voice"))
+        for label, glyph, key in picks:
+            b = QPushButton("  " + label)
+            if dgf is not None:
+                b.setIcon(dgf.stroke_icon(glyph, 16, "#F3EAF7", 1.8))
+            b.setStyleSheet("/*dg-keep*/ QPushButton{text-align:left; border:none; background:transparent; color:#F3EAF7;"
+                            " padding:7px 8px; border-radius:8px; font-size:13px;}"
+                            " QPushButton:hover{background:rgba(255,179,71,0.16); color:#FFD08A;}")
+            b.setCursor(Qt.PointingHandCursor)
+            if key is None:
+                b.clicked.connect(lambda: self.sections["Equalizer"].set_collapsed(False))
+            else:
+                hit = next(((n, f, fn) for items in EFFECTS.values() for n, f, fn in items if n.startswith(key)), None)
+                if hit:
+                    b.clicked.connect(lambda _=False, h=hit: self.run_effect(*h))
+            v.addWidget(b)
+        return w
 
-        def btn(text, tip, fn, w=38, checkable=False, style=""):
-            b = QPushButton(text)
+    def _build_bar(self):
+        """the transport like the prototype: record, play, stop, Cut, undo … and the amber time on the right.
+        It sits in the top tool bar (TopRail); the view switches are in the View menu."""
+        bar = QWidget()
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(6)
+        dgf = getattr(ui, "_dg_frame", None)
+
+        def btn(glyph, tip, fn, checkable=False, color="#F3EAF7", text=""):
+            b = QPushButton(("  " + text) if text else "")
+            if dgf is not None:
+                b.setIcon(dgf.stroke_icon(glyph, 16, color, 1.9))
+            b.setIconSize(QSize(16, 16))
             b.setToolTip(tip)
-            b.setFixedSize(w, 32)
             b.setCheckable(checkable)
-            b.setStyleSheet("QPushButton{font-size:16px; border:1px solid #C0B8C7; border-radius:5px; background:white;}"
-                            "QPushButton:hover{background:#E9E2EF;} QPushButton:checked{background:#DBCDE7; border-color:#C2395C;}" + style)
+            b.setFixedHeight(32)
+            if not text:
+                b.setFixedWidth(36)
+                b.setStyleSheet("padding:0;")
+            b.setFocusPolicy(Qt.NoFocus)
             b.clicked.connect(fn)
             h.addWidget(b)
             return b
-        btn("⏮", "Go to start (Home)", self.go_start)
-        self.b_play = btn("▶", "Play / pause (Space). Plays the selection, or from the cursor.", self.toggle_play, 46)
-        btn("■", "Stop", self.stop)
-        self.b_loop = btn("⟲", "Repeat", self.set_loop, checkable=True)
-        btn("⏭", "Go to end (End)", self.go_end)
-        btn("●", "Record from the microphone", self.record, 38, style="QPushButton{color:#C62828;}")
+
+        rec = QPushButton()
+        rec.setToolTip("Record from the microphone")
+        rec.setFixedSize(36, 32)
+        rec.setStyleSheet("/*dg-keep*/ QPushButton{padding:0; border:1px solid rgba(255,255,255,0.18); border-radius:8px;"
+                          " background:transparent;} QPushButton:hover{background:rgba(255,255,255,0.08);}")
+        pm = QPixmap(28, 28)
+        pm.fill(Qt.transparent)
+        pp = QPainter(pm)
+        pp.setRenderHint(QPainter.Antialiasing)
+        pp.setPen(Qt.NoPen)
+        pp.setBrush(QColor("#E8577E"))
+        pp.drawEllipse(7, 7, 14, 14)
+        pp.end()
+        pm.setDevicePixelRatio(2)
+        rec.setIcon(QIcon(pm))
+        rec.setIconSize(QSize(14, 14))
+        rec.setFocusPolicy(Qt.NoFocus)
+        rec.clicked.connect(self.record)
+        h.addWidget(rec)
+        self.b_play = btn("M7 5l12 7-12 7z", "Play / pause (Space). Plays the selection, or from the cursor.", self.toggle_play)
+        btn("M7 6h3v12H7zM14 6h3v12h-3z", "Stop", self.stop)
+        self.b_loop = btn("M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3", "Repeat",
+                          self.set_loop, checkable=True)
+        h.addSpacing(6)
+        btn("M6 6v12M18 6l-9 6 9 6z", "Go to start (Home)", self.go_start)
+        btn("M18 6v12M6 6l9 6-9 6z", "Go to end (End)", self.go_end)
+        h.addSpacing(6)
+        btn("M6 6a3 3 0 1 0 0 .01M6 18a3 3 0 1 0 0 .01M8.5 7.5L20 18M8.5 16.5L20 6", "Cut the selection (Ctrl+X)",
+            lambda: self.copy(True), text="Cut")
+        btn("M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11", "Undo (Ctrl+Z)", self.undo)
+        btn("M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13", "Redo (Ctrl+Shift+Z)", self.redo)
+        h.addSpacing(6)
+        btn("M5 12h14", "Zoom out", lambda: self.zoom(2.0))
+        btn("M12 5v14M5 12h14", "Zoom in", lambda: self.zoom(0.5))
+        btn("M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4", "Show everything", self.zoom_all)
         h.addSpacing(10)
-        self.t_now = QLabel("0:00.000")
-        self.t_now.setStyleSheet("font-size:24px; font-weight:bold; color:#C2395C; font-family:monospace;")
-        self.t_now.setMinimumWidth(150)
-        h.addWidget(self.t_now)
-        h.addSpacing(10)
-        h.addWidget(QLabel("Volume"))
+        vl = QLabel()
+        if dgf is not None:
+            vl.setPixmap(dgf.stroke_icon("M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6", 16, "#C9B6DA", 1.8).pixmap(16, 16))
+        vl.setToolTip("Volume")
+        h.addWidget(vl)
         self.vol = QSlider(Qt.Horizontal)
         self.vol.setRange(0, 100)
         self.vol.setValue(int(float(self.settings.value("volume", 80))))
-        self.vol.setFixedWidth(100)
+        self.vol.setFixedWidth(90)
+        self.vol.setToolTip("Volume")
         self.vol.valueChanged.connect(lambda v: (self.player.set_volume(v / 100.0), self.settings.setValue("volume", v)))
         self.player.set_volume(self.vol.value() / 100.0)
         h.addWidget(self.vol)
-        h.addStretch()
+        h.addSpacing(14)
+        self.t_now = QLabel("0:00.000")
+        self.t_now.setStyleSheet("/*dg-keep*/ font-size:16px; font-weight:700; color:#FFD08A; background:transparent;"
+                                 " font-family:'JetBrains Mono','DejaVu Sans Mono',monospace;")
+        self.t_now.setMinimumWidth(110)
+        self.t_now.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        h.addWidget(self.t_now)
+        # view switches: kept as widgets (the code reads them), shown in View menu
         self.mode = QComboBox()
         self.mode.addItem("Waveform", "wave")
         self.mode.addItem("Spectrogram (frequencies)", "spectro")
         self.mode.addItem("Both", "both")
         self.mode.currentIndexChanged.connect(self.set_mode)
-        h.addWidget(self.mode)
         self.c_db = QCheckBox("dB scale")
         self.c_db.toggled.connect(self.set_db)
         self.c_snap = QCheckBox("Snap to zero")
         self.c_snap.setToolTip("Selections jump to the nearest zero crossing: cleaner cuts, no clicks")
         self.c_snap.toggled.connect(lambda on: [setattr(d.editor.view, "snap_zero", on) for d in self.docs()])
-        h.addWidget(self.c_db)
-        h.addWidget(self.c_snap)
-        for text, tip, fn in (("＋", "Zoom in", lambda: self.zoom(0.5)), ("－", "Zoom out", lambda: self.zoom(2.0)), ("▭", "Show everything", self.zoom_all)):
-            btn(text, tip, fn, 32)
+        for w in (self.mode, self.c_db, self.c_snap):
+            w.setParent(bar)
+            w.hide()
         return bar
+
+    def _play_icon(self, playing):
+        dgf = getattr(ui, "_dg_frame", None)
+        if dgf is not None:
+            self.b_play.setIcon(dgf.stroke_icon("M7 5h3v14H7zM14 5h3v14h-3z" if playing else "M7 5l12 7-12 7z", 16,
+                                                "#FFD08A" if playing else "#F3EAF7", 1.9))
 
     def docs(self):
         return [self.tabs.widget(i).doc for i in range(self.tabs.count())]
@@ -498,6 +581,19 @@ class Main(QMainWindow):
         self._act(vm, "Go to start", lambda: self.goto_frame(0), "Ctrl+Home")
         self._act(vm, "Go to end", lambda: self.goto_frame(-1), "Ctrl+End")
         vm.addSeparator()
+        mm = vm.addMenu("Show")
+        for i, t in enumerate(("Waveform", "Spectrogram (frequencies)", "Both")):
+            a = QAction(t, self, checkable=True, checked=(i == 0))
+            a.triggered.connect(lambda _=False, i=i: self.mode.setCurrentIndex(i))
+            mm.addAction(a)
+            self.mode.currentIndexChanged.connect(lambda k, a=a, i=i: a.setChecked(k == i))
+        a = QAction("dB scale", self, checkable=True)
+        a.toggled.connect(self.c_db.setChecked)
+        vm.addAction(a)
+        a = QAction("Snap to zero crossings", self, checkable=True)
+        a.toggled.connect(self.c_snap.setChecked)
+        vm.addAction(a)
+        vm.addSeparator()
         wm = vm.addMenu("Windows")
         for t, blk in self.sections.items():
             a = QAction(t, self, checkable=True, checked=True)
@@ -546,6 +642,8 @@ class Main(QMainWindow):
         v.cursorChanged.connect(lambda f: self.on_sel())
         v.scrubbed.connect(lambda f: None)
         i = self.tabs.addTab(doc.editor, doc.name)
+        if self._dgf is not None:
+            self._dgf.corner_close_tabs(self.tabs, self.close_tab)
         self.tabs.setCurrentIndex(i)
         self.refresh_all()
         QTimer.singleShot(0, v.zoom_all)
@@ -577,8 +675,10 @@ class Main(QMainWindow):
         if has:
             for i in range(self.tabs.count()):
                 dd = self.tabs.widget(i).doc
-                self.tabs.setTabText(i, ("● " if dd.dirty else "") + dd.name)
+                self.tabs.setTabText(i, ("* " if dd.dirty else "") + dd.name)
             self.setWindowTitle(f"{d.name} - {APP_NAME}")
+            if getattr(self, "_dg_frame", None) is not None:
+                self._dg_frame.set_subtitle(d.name)
             self.lbl_info.setText(f"{d.sr} Hz  ·  {'Stereo' if d.x.shape[1] == 2 else 'Mono'}  ·  {fmt_time(len(d.x) / d.sr)}  ·  "
                                   f"peak {dsp.db(dsp.peak(d.x)):.1f} dB")
         else:
@@ -1176,14 +1276,14 @@ class Main(QMainWindow):
                 a = 0
         self._play_from = v.cursor if not v.sel else v.sel[0]
         if self.player.play(d.x, d.sr, a, b, self.loop):
-            self.b_play.setText("⏸")
+            self._play_icon(True)
 
     def stop(self):
         self.player.stop()
         self.on_play_stop()
 
     def on_play_stop(self):
-        self.b_play.setText("▶")
+        self._play_icon(False)
         v = self.view()
         if v:
             v.play_pos = None
