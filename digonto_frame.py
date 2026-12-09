@@ -814,6 +814,13 @@ class Frame(QObject):
         self.blur = False
         win.setWindowFlags(win.windowFlags() | Qt.FramelessWindowHint | Qt.Window)
         win.setAttribute(Qt.WA_TranslucentBackground, True)
+        win.setAutoFillBackground(False)
+        # the program's own style sheet must not paint the window itself: that filled the soft resize edge
+        # around the glass with a solid dark ring (the black border some apps had)
+        win.setProperty("dgFramed", True)
+        rule = '*[dgFramed="true"] { background: transparent; border: none; }'
+        if rule not in (win.styleSheet() or ""):
+            win.setStyleSheet(((win.styleSheet() or "") + "\n" + rule).strip())
         win.setMouseTracking(True)
         self.titlebar = TitleBar(win, name, icon if icon is not None else win.windowIcon())
         self._mb = None
