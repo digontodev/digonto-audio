@@ -1,13 +1,14 @@
 {
   "slug": "digonto-audio",
   "name": "Digonto Audio",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "comment": "Record, edit and clean up sound: equalizer, echo, noise remover, louder, voice and music split, millisecond cuts",
   "entry": "digonto_audio.py",
   "files": [
     "digonto_audio.py",
     "digonto_ui.py",
     "digonto_frame.py",
+    "digonto_dock.py",
     "akit",
     "assets",
     "requirements.txt",

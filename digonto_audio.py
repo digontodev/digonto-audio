@@ -358,27 +358,35 @@ class Main(QMainWindow):
         self.eq = EQPanel(self)
         self.markers_panel = MarkerPanel(self)
         self.history_panel = HistoryPanel(self)
-        self.stack = ui.PanelStack("Digonto", "Audio")
-        self.sections = {}
+        # Adobe-style panels (digonto_dock): a column of panels + an icon strip; the Window menu opens / closes them
+        import digonto_dock
+        self.dock = D = digonto_dock.DockArea("Digonto", "Audio")
         self.fx_quick = self._quick_effects()
-        for title, w in (("Effects", self.fx_quick), ("Levels", self.meter), ("Selection", self.sel_panel), ("Equalizer", self.eq), ("Markers", self.markers_panel),
-                         ("History", self.history_panel)):
-            self.sections[title] = self.stack.add(title, w)
-        self.stack.restore()
-        ui.shrinkable(self.stack)
+        D.add("effects", "Effects", self.fx_quick, icon="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6")
+        D.add("levels", "Levels", self.meter, icon="M6 20V10M10 20V4M14 20v-8M18 20v-12")
+        D.add("selection", "Selection", self.sel_panel, icon="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4")
+        D.add("equalizer", "Equalizer", self.eq, icon="M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6", where="icon")
+        D.add("markers", "Markers", self.markers_panel, icon="M6 3v18M6 4h11l-3 4 3 4H6", where="icon")
+        D.add("history", "History", self.history_panel, icon="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3", where="icon")
+        D.finish()
         self.d_side = QDockWidget("Panels", self.inner)
         self.d_side.setObjectName("Panels")
         self.d_side.setTitleBarWidget(QWidget())
         self.d_side.setFeatures(QDockWidget.NoDockWidgetFeatures)
-        self.d_side.setWidget(ui.ScrollColumn(self.stack))
+        self.d_side.setWidget(D)
         self.inner.addDockWidget(Qt.RightDockWidgetArea, self.d_side)
-        self.inner.resizeDocks([self.d_side], [ui.dock_width_for(self.width(), self.stack.minimumSizeHint().width())], Qt.Horizontal)
+        D.changed.connect(self._fit_side)
+        self._fit_side()
 
         sb = self.statusBar()
         self.lbl_cursor = QLabel("")
         self.lbl_info = QLabel("")
         sb.addWidget(self.lbl_cursor, 1)
         sb.addPermanentWidget(self.lbl_info)
+
+    def _fit_side(self):
+        """the right dock is exactly as wide as icon strip + panel column"""
+        self.d_side.setFixedWidth(self.dock.sizeHint().width())
 
     def _quick_effects(self):
         """EFFECTS (prototype): the most used effects, one click each; all others are in the Effects menu"""
@@ -403,7 +411,7 @@ class Main(QMainWindow):
                             " QPushButton:hover{background:rgba(255,179,71,0.16); color:#FFD08A;}")
             b.setCursor(Qt.PointingHandCursor)
             if key is None:
-                b.clicked.connect(lambda: self.sections["Equalizer"].set_collapsed(False))
+                b.clicked.connect(lambda: self.dock.show_panel("equalizer"))
             else:
                 hit = next(((n, f, fn) for items in EFFECTS.values() for n, f, fn in items if n.startswith(key)), None)
                 if hit:
@@ -594,11 +602,9 @@ class Main(QMainWindow):
         a.toggled.connect(self.c_snap.setChecked)
         vm.addAction(a)
         vm.addSeparator()
-        wm = vm.addMenu("Windows")
-        for t, blk in self.sections.items():
-            a = QAction(t, self, checkable=True, checked=True)
-            a.toggled.connect(lambda on, b=blk: b.setVisible(on))
-            wm.addAction(a)
+        ta = self.d_side.toggleViewAction()
+        ta.setText("Show panels")
+        vm.addAction(ta)
 
         self.fx_menu = mb.addMenu("E&ffects")
         for group, items in EFFECTS.items():
@@ -608,7 +614,7 @@ class Main(QMainWindow):
         self.fx_menu.addSeparator()
         self._act(self.fx_menu, "Learn noise from the selection", self.learn_noise, None,
                   "Select a part with only noise (no voice), then use this before 'Remove background noise'")
-        self._act(self.fx_menu, "Equalizer (right panel)", lambda: self.sections["Equalizer"].set_collapsed(False))
+        self._act(self.fx_menu, "Equalizer (right panel)", lambda: self.dock.show_panel("equalizer"))
         self.fx_menu.addSeparator()
         self._act(self.fx_menu, "Split into voice and music (two new sounds)…", self.split_voice_music)
 
@@ -621,6 +627,9 @@ class Main(QMainWindow):
         rm = mb.addMenu("&Record")
         a = self._act(rm, "Record from the microphone…", self.record, "Ctrl+R")
         a.setShortcuts([QKeySequence("Ctrl+R"), QKeySequence("Shift+Space")])      # Shift+Space records, like Audition
+        wm = mb.addMenu("&Window")                 # every panel (tick = open), like Audition
+        self.windows_menu = wm
+        self.dock.fill_window_menu(wm)
         hm = mb.addMenu("&Help")
         self._act(hm, "Quick tips", self.tips)
         self._act(hm, "About", self.about)
