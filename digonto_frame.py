@@ -35,13 +35,57 @@ LINE = "#3B2F6B"
 TEXT = "#F3EAF7"
 MUTED = "#C9B6DA"
 SOFT = "#9F8BB5"
-AMBER = "#FFB347"
-AMBER_LIGHT = "#FFD08A"
-CORAL = "#FF7A59"
-ROSE = "#E8577E"
-PINK = "#FF6F8E"
-SUN = "#FFB05A"
-INK = "#2A1241"                   # dark text on the sunset (main action) buttons
+# Digonto Dusk (2026-12-09): one colour system for the OS and every app - the app-logo box night -> plum -> rose.
+# On / selected / main buttons = plum -> rose; hover = soft white glass. (Names kept for older code: "AMBER" is
+# now the rose accent, "AMBER_LIGHT" the soft rose for text, "PINK"/"SUN" the plum -> rose gradient.)
+AMBER = "#D8456A"                 # accent lines, focus, checked
+AMBER_LIGHT = "#F4B3C6"           # accent text / links on the dark glass
+CORAL = "#C2416E"
+ROSE = "#E8577E"                  # the close dot
+PINK = "#7B2A74"                  # main-button gradient start (plum)
+SUN = "#D8456A"                   # main-button gradient end (rose)
+INK = "#FFFFFF"                   # text on the main (plum -> rose) buttons
+ACCENT_RGB = "216,69,106"         # accent tints: rgba(ACCENT_RGB, alpha)
+
+
+def _theme_map():
+    """Digonto OS themes (Settings > Appearance): Dusk (default), Night Sky, Ocean. On Digonto OS the colour map
+    comes from /usr/share/digonto/themes/<theme>.map; everywhere else the apps stay Dusk."""
+    try:
+        import json
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+        with open(os.path.join(base, "digonto", "theme.json")) as f:
+            name = json.load(f).get("theme", "dusk")
+        if name not in ("night", "ocean"):
+            return []
+        pairs = []
+        with open(f"/usr/share/digonto/themes/{name}.map") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("# "):
+                    continue
+                parts = line.split(" ")
+                if len(parts) == 2:
+                    pairs.append((parts[0], parts[1]))
+                elif len(parts) == 6:
+                    pairs.append((" ".join(parts[:3]), " ".join(parts[3:])))
+        return pairs
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+_TMAP = _theme_map()
+
+
+def tc(text):
+    """a Dusk colour or style sheet in the theme chosen on Digonto OS"""
+    for a, b in _TMAP:
+        text = text.replace(a, b)
+    return text
+
+
+AMBER, AMBER_LIGHT, CORAL, PINK, SUN, NIGHT = (tc(c) for c in (AMBER, AMBER_LIGHT, CORAL, PINK, SUN, NIGHT))
+ACCENT_RGB = tc("216,69,106")
 
 MAC = sys.platform == "darwin"
 WIN = sys.platform == "win32"
@@ -256,7 +300,7 @@ QMenuBar::item {{ background: transparent; padding: 5px 10px; border-radius: 6px
 QMenuBar::item:selected, QMenuBar::item:pressed {{ background: rgba(255,255,255,0.10); }}
 QMenu {{ background: #241A4A; color: {TEXT}; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px; }}
 QMenu::item {{ padding: 7px 26px 7px 14px; border-radius: 6px; background: transparent; }}
-QMenu::item:selected {{ background: rgba(255,179,71,0.18); color: {AMBER_LIGHT}; }}
+QMenu::item:selected {{ background: rgba({ACCENT_RGB},0.18); color: {AMBER_LIGHT}; }}
 QMenu::item:disabled {{ color: #7E6F98; }}
 QMenu::separator {{ height: 1px; background: rgba(255,255,255,0.10); margin: 5px 8px; }}
 QPushButton {{ background: transparent; color: {TEXT}; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px;
@@ -264,14 +308,14 @@ QPushButton {{ background: transparent; color: {TEXT}; border: 1px solid rgba(25
 QPushButton:hover {{ background: rgba(255,255,255,0.08); }}
 QPushButton:pressed {{ background: rgba(255,255,255,0.14); }}
 QPushButton:disabled {{ color: #7E6F98; border-color: rgba(255,255,255,0.08); }}
-QPushButton:checked, QPushButton[amber="true"] {{ background: rgba(255,179,71,0.16); border-color: {AMBER}; color: {AMBER_LIGHT}; }}
+QPushButton:checked, QPushButton[amber="true"] {{ background: rgba({ACCENT_RGB},0.16); border-color: {AMBER}; color: {AMBER_LIGHT}; }}
 QPushButton[primary="true"] {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {PINK}, stop:1 {SUN});
                color: {INK}; border: 1px solid {PINK}; font-weight: 700; padding: 8px 20px; }}
 QPushButton[primary="true"]:hover {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #FF86A1, stop:1 #FFC273); }}
 QPushButton[primary="true"]:disabled {{ background: #5A3A66; border-color: #5A3A66; color: #B9A6C9; }}
 QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 4px; color: {TEXT}; }}
 QToolButton:hover {{ background: rgba(255,255,255,0.08); }}
-QToolButton:checked {{ background: rgba(255,179,71,0.16); border-color: {AMBER}; }}
+QToolButton:checked {{ background: rgba({ACCENT_RGB},0.16); border-color: {AMBER}; }}
 QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QKeySequenceEdit, QDateEdit, QTimeEdit {{
                background: {FIELD}; color: {TEXT}; border: 1px solid {LINE}; border-radius: 8px; padding: 6px 8px;
                selection-background-color: #C2395C; selection-color: white; }}
@@ -281,7 +325,7 @@ QComboBox {{ background: {FIELD}; color: {TEXT}; border: 1px solid {LINE}; borde
 QComboBox:focus {{ border: 1px solid {AMBER}; }}
 QComboBox::drop-down {{ border: 0; width: 24px; }}
 QComboBox QAbstractItemView {{ background: #241A4A; color: {TEXT}; border: 1px solid rgba(255,255,255,0.14);
-               selection-background-color: rgba(255,179,71,0.18); selection-color: {AMBER_LIGHT}; outline: 0; }}
+               selection-background-color: rgba({ACCENT_RGB},0.18); selection-color: {AMBER_LIGHT}; outline: 0; }}
 QComboBox QAbstractItemView::item {{ min-height: 26px; padding: 0 8px; }}
 QCheckBox, QRadioButton {{ background: transparent; spacing: 8px; }}
 QGroupBox {{ background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.10); border-radius: 10px;
@@ -308,7 +352,7 @@ QTreeView, QTreeWidget, QListView, QListWidget, QTableView, QTableWidget {{
                background: {SOLID}; color: {TEXT}; alternate-background-color: #1A1438; border: 1px solid rgba(255,255,255,0.10);
                border-radius: 8px; gridline-color: rgba(255,255,255,0.08); outline: 0; }}
 QTreeView::item, QListView::item {{ padding: 4px 2px; }}
-QTreeView::item:selected, QListView::item:selected, QTableView::item:selected {{ background: rgba(255,179,71,0.18); color: {AMBER_LIGHT}; }}
+QTreeView::item:selected, QListView::item:selected, QTableView::item:selected {{ background: rgba({ACCENT_RGB},0.18); color: {AMBER_LIGHT}; }}
 QTreeView::item:hover, QListView::item:hover {{ background: rgba(255,255,255,0.05); }}
 QHeaderView {{ background: transparent; }}
 QHeaderView::section {{ background: {NIGHT}; color: {MUTED}; border: 0; border-right: 1px solid rgba(255,255,255,0.08);
@@ -466,7 +510,7 @@ def bottom_tabs(bar):
         " margin-right: 4px; min-height: 30px; max-height: 30px; border: 1px solid rgba(255,255,255,0.20); border-top: 0;"
         " border-top-left-radius: 0; border-top-right-radius: 0;"
         " border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }"
-        " QTabBar::tab:selected { background: #000000; color: #FFD08A; font-weight: 600; border-color: rgba(255,255,255,0.26); }"
+        " QTabBar::tab:selected { background: #000000; color: #F4B3C6; font-weight: 600; border-color: rgba(255,255,255,0.26); }"
         " QTabBar::tab:hover:!selected { background: rgba(255,255,255,0.05); }")
     snug_tabs(bar)
 
@@ -1151,7 +1195,7 @@ _BG_MAP = {      # light backgrounds -> dark
     "#F6F2FA": NIGHT, "#F7F4FB": NIGHT, "#FAF7FC": "#1A1438", "#F7F2FB": "#221A47", "#F1EAF8": "#221A47",
     "#EDE6F4": "#241A4A", "#EBE3F3": "#241A4A", "#E3D7EF": "#2E2456", "#E2D8EE": "#2E2456", "#E9E3F0": "#2E2456",
     "#F1ECF6": "#1A1438", "#F2EDF7": "#1A1438", "#F3EEF8": FIELD, "#F1ECF7": "#1A1438", "#E7E2EB": "#241A4A",
-    "#FBDCE5": "rgba(255,179,71,0.18)", "#FCE4EA": "rgba(255,179,71,0.18)", "#FCEFF3": "rgba(255,179,71,0.10)",
+    "#FBDCE5": f"rgba({ACCENT_RGB},0.18)", "#FCE4EA": f"rgba({ACCENT_RGB},0.18)", "#FCEFF3": f"rgba({ACCENT_RGB},0.10)",
     "#F3C2CF": "rgba(232,87,126,0.45)", "#FFFFE8": "#241A4A", "#FFFFF0": "#241A4A", "#FFF4E5": "#3A2A1F",
     "#DDD3E9": "rgba(255,255,255,0.10)", "#D0C4E1": "rgba(255,255,255,0.14)", "#E8E8E8": "#241A4A",
     "#ECEFEE": "#1A1438", "#E3E8E5": "#241A4A", "#E2B3C2": "#5A3A66", "#CDBFDD": "rgba(255,255,255,0.20)",
@@ -1168,7 +1212,7 @@ _FG_MAP = {      # dark text -> light text
 _LINE_MAP = {    # light lines -> soft lines
     "#D0C4E1": "rgba(255,255,255,0.18)", "#DDD3E9": "rgba(255,255,255,0.12)", "#E4DCEE": "rgba(255,255,255,0.12)",
     "#E7E1F0": "rgba(255,255,255,0.12)", "#EAE3F2": "rgba(255,255,255,0.10)", "#D9D0E6": "rgba(255,255,255,0.16)",
-    "#E5DDEF": "rgba(255,255,255,0.08)", "#F1ECF6": "rgba(255,255,255,0.06)", "#F3D9B1": "rgba(255,179,71,0.4)",
+    "#E5DDEF": "rgba(255,255,255,0.08)", "#F1ECF6": "rgba(255,255,255,0.06)", "#F3D9B1": f"rgba({ACCENT_RGB},0.4)",
     "#CEC8D3": "rgba(255,255,255,0.16)", "#EDE6F4": "rgba(255,255,255,0.10)", "#E2D8EE": "rgba(255,255,255,0.12)",
 }
 _HEX = _re.compile(r"#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{3}\b|\bwhite\b|\bblack\b", _re.I)
@@ -1235,7 +1279,32 @@ def _guess(key, table):
     return None
 
 
+_DUSK_SWAP = None
+
+
+def _dusk(css):
+    """the old sunset accents (amber, coral, pink → amber buttons) in any app's own style sheet become the
+    Digonto Dusk accents (plum → rose), so every app matches the OS without touching each app"""
+    global _DUSK_SWAP
+    if not css:
+        return css
+    if _DUSK_SWAP is None:
+        _DUSK_SWAP = [(_re.compile(a, _re.I), b) for a, b in (
+            (r"#FF6F8E|#FF86A1|#FF5F82", PINK), (r"#FFB05A|#FFC46E", SUN), (r"#FFB347", AMBER),
+            (r"#FFD08A", AMBER_LIGHT), (r"#FF7A59|#FF8A6B", CORAL),
+            (r"rgba\(\s*255\s*,\s*179\s*,\s*71\s*,", f"rgba({ACCENT_RGB},"),
+            (r"(?<![-\w])(color\s*:\s*)#2A1241", r"\g<1>" + INK))]
+    for rx, rep in _DUSK_SWAP:
+        css = rx.sub(rep, css)
+    return css
+
+
 def dark_css(css):
+    """the dark look for an old light style sheet, in the Digonto Dusk colours"""
+    return _dusk(_dark_css(css))
+
+
+def _dark_css(css):
     """translate the colours of an old light Digonto style sheet to the dark look"""
     if not css or "/*dg-keep*/" in css:          # a document page (white paper) keeps its colours
         return css
@@ -1743,7 +1812,7 @@ def patch_ui(ns):
 QFrame#dgRail {{ background: transparent; border-right: 1px solid rgba(255,255,255,0.10); }}
 QFrame#dgRail QToolButton {{ border: 1px solid transparent; border-radius: 10px; padding: 6px; background: transparent; }}
 QFrame#dgRail QToolButton:hover {{ background: rgba(255,255,255,0.08); }}
-QFrame#dgRail QToolButton:checked {{ background: rgba(255,179,71,0.16); border-color: {AMBER}; }}
+QFrame#dgRail QToolButton:checked {{ background: rgba({ACCENT_RGB},0.16); border-color: {AMBER}; }}
 QWidget#dgStart {{ background: {SOLID}; }}
 QWidget#dgStart QLabel {{ background: transparent; }}
 QWidget#dgStart[dropping="true"] {{ background: #221A47; border: 2px dashed {AMBER}; border-radius: 16px; }}
