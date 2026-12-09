@@ -29,6 +29,10 @@ DEB_BASE = ["libxcb-cursor0", "libxkbcommon-x11-0", "libxcb-icccm4", "libxcb-ima
             "libfontconfig1", "libdbus-1-3", "libglib2.0-0t64 | libglib2.0-0"]
 
 
+# Windows installer: an ARM64 build may only go on ARM Windows, an Intel/AMD build on x64 (and on ARM through emulation)
+ISS_ARCH = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64compatible"
+
+
 def load_apps(root):
     apps = {}
     for d in sorted(os.listdir(root)):
@@ -351,8 +355,8 @@ def build_exe(apps, slugs, pkg, frozen, outdir):
         "DisableProgramGroupPage=yes",
         "PrivilegesRequired=lowest",
         "ChangesAssociations=yes",
-        "ArchitecturesInstallIn64BitMode=x64compatible",
-        "ArchitecturesAllowed=x64compatible",
+        f"ArchitecturesInstallIn64BitMode={ISS_ARCH}",
+        f"ArchitecturesAllowed={ISS_ARCH}",
         f"OutputDir={outdir}",
         f"OutputBaseFilename={main['name'].replace(' ', '-')}-{main['version']}-Windows-Setup",
         "Compression=lzma2/max",
