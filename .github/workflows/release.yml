@@ -1,5 +1,5 @@
 # Builds the standalone installers of this program on GitHub's own computers and puts them on the Releases page.
-#   Linux  .deb  (Ubuntu / Debian, 64-bit)
+#   Linux  .deb  (Ubuntu / Debian, 64-bit: -linux.deb Intel/AMD, -linux-arm64.deb ARM)
 #   macOS  -macos-mchip.dmg (Apple chip, native) and -macos-intel.dmg (Intel Macs)
 #   Windows .exe (installer, 64-bit)
 # Start it: on the Actions page press \"Run workflow\" and tick \"Publish\" (or push a tag like v1.2.3).
@@ -25,6 +25,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04      # the Qt libraries need Ubuntu 24.04 / Debian 13 or newer
+          - os: ubuntu-24.04-arm  # ARM Linux (Digonto OS on Apple silicon in UTM, ARM PCs, Raspberry Pi 5)
           - os: windows-latest
           - os: macos-15-intel    # Intel Macs
           - os: macos-15          # Apple chip Macs (M1 and newer): native, no Rosetta (Rosetta goes away from macOS 28)
@@ -59,7 +60,7 @@ jobs:
             case "$f" in
               *.exe) mv "$f" "dist/$N-windows.exe" ;;
               *.dmg) if [ "$RUNNER_ARCH" = "ARM64" ]; then mv "$f" "dist/$N-macos-mchip.dmg"; else mv "$f" "dist/$N-macos-intel.dmg"; fi ;;
-              *.deb) mv "$f" "dist/$N-linux.deb" ;;
+              *.deb) if [ "$RUNNER_ARCH" = "ARM64" ]; then mv "$f" "dist/$N-linux-arm64.deb"; else mv "$f" "dist/$N-linux.deb"; fi ;;
             esac
           done
           ls -la dist
@@ -96,5 +97,5 @@ jobs:
             - Windows 10/11: `-windows.exe`
             - macOS 13 or newer: `-macos-mchip.dmg` for Apple chip Macs (M1 and newer), `-macos-intel.dmg` for Intel Macs
               First start: System Settings > Privacy & Security > Open Anyway (not signed by Apple yet).
-            - Ubuntu 24.04+ / Debian 13+: `-linux.deb`
+            - Ubuntu 24.04+ / Debian 13+: `-linux.deb` (Intel/AMD), `-linux-arm64.deb` (ARM)
           files: dist/*
