@@ -28,6 +28,13 @@ except Exception:                                   # works without the frame to
     TEXT, MUTED, SOFT, AMBER, AMBER_LIGHT = "#F3EAF7", "#C9B6DA", "#9F8BB5", "#FFB347", "#FFD08A"
     _stroke = None
 
+def _rgba(c, a):
+    q = QColor(c)
+    return f"rgba({q.red()},{q.green()},{q.blue()},{a})"
+
+
+ACC_SOFT, ACC_LINE = _rgba(AMBER, 0.14), _rgba(AMBER, 0.60)     # follows the app's accent colour (theme)
+
 HEAD_H = 30
 STRIP_W = 42
 COL_W = 276
@@ -189,7 +196,7 @@ class Panel(QFrame):
         self.take_body()
 
     def _head_style(self, hot):
-        bg = "rgba(255,179,71,0.12)" if hot else HEAD_BG
+        bg = ACC_SOFT if hot else HEAD_BG
         if getattr(self, "collapsed", False):          # only the header: round all corners, no line under it
             shape = "border:none; border-radius:9px;"
         else:
@@ -253,7 +260,7 @@ class StripButton(QToolButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setStyleSheet("/*dg-keep*/QToolButton{border:none; border-radius:8px; background:transparent;}"
                            "QToolButton:hover{background:rgba(255,255,255,0.09);}"
-                           f"QToolButton:checked{{background:rgba(255,179,71,0.16); border:1px solid rgba(255,179,71,0.55);}}")
+                           f"QToolButton:checked{{background:{ACC_SOFT}; border:1px solid {ACC_LINE};}}")
         self.drag = _Drag(dock, panel, self)
 
     def mousePressEvent(self, e):
