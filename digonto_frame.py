@@ -916,6 +916,9 @@ class Frame(QObject):
 
     def _margins(self):
         m = 0 if (self.win.isMaximized() or self.win.isFullScreen()) else self.EDGE
+        # one pixel more than the edge: the window's content sits inside the light border, so the border is
+        # the same thin line on all four sides (the content used to cover it left, right and below)
+        m = m + 1 if m else 0
         self.win.setContentsMargins(m, m, m, m)
 
     # ---- events of the window: paint the glass, resize from the edges
@@ -953,7 +956,7 @@ class Frame(QObject):
         w = self.win
         p = QPainter(w)
         p.setRenderHint(QPainter.Antialiasing)
-        m = w.contentsMargins().left()
+        m = 0 if (w.isMaximized() or w.isFullScreen()) else self.EDGE
         r = QRectF(w.rect()).adjusted(m + 0.5, m + 0.5, -m - 0.5, -m - 0.5)
         rad = 0 if (w.isMaximized() or w.isFullScreen()) else self.RADIUS
         path = QPainterPath()
