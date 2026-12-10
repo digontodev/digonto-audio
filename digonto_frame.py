@@ -97,6 +97,41 @@ def settings_path():
     return os.path.join(base, "digonto", "settings.json")
 
 
+def window_blur_on():
+    """Digonto OS (GNOME): Settings > Appearance > Blur behind windows - the top bar blurs behind our glass"""
+    if "GNOME" not in os.environ.get("XDG_CURRENT_DESKTOP", "").upper() or not os.path.isdir("/usr/share/digonto"):
+        return False
+    try:
+        import json
+        with open(settings_path()) as f:
+            v = json.load(f).get("window_blur")
+    except (OSError, ValueError, TypeError, AttributeError):
+        v = None
+    if v is not None:
+        return bool(v)
+    import glob                     # default: blur only with a real graphics driver (not in virtual machines)
+    virt = ("virtio_gpu", "virtio-pci", "qxl", "vmwgfx", "bochs-drm", "bochs", "cirrus", "cirrus-qemu",
+            "simpledrm", "vboxvideo")
+    for card in glob.glob("/sys/class/drm/card[0-9]"):
+        drv = os.path.basename(os.path.realpath(card + "/device/driver"))
+        if drv and drv not in virt:
+            return True
+    return False
+
+
+def publish_glass(inset, radius):
+    """tells Digonto OS's top bar where the glass is, so it blurs exactly behind it (nothing elsewhere)"""
+    if not os.path.isdir("/usr/share/digonto"):
+        return
+    d = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "digonto-glass")
+    try:
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, str(os.getpid())), "w") as f:
+            f.write(f"{int(inset)} {int(radius)}")
+    except OSError:
+        pass
+
+
 _glass = {"mtime": None, "value": 94}
 
 
@@ -905,6 +940,8 @@ class Frame(QObject):
 
     def alpha(self):
         pct = glass_percent()
+        if pct < 100 and window_blur_on():
+            return max(66, pct - 16)     # Digonto OS blurs behind the glass: frosted, the desktop shows softly
         if not self.blur:
             pct = max(pct, 97)
         return pct
@@ -916,6 +953,7 @@ class Frame(QObject):
         self.changed.emit()
 
     def _margins(self):
+        publish_glass(self.EDGE, self.RADIUS)
         m = 0 if (self.win.isMaximized() or self.win.isFullScreen()) else self.EDGE
         # one pixel more than the edge: the window's content sits inside the light border, so the border is
         # the same thin line on all four sides (the content used to cover it left, right and below)
