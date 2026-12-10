@@ -49,14 +49,14 @@ ACCENT_RGB = "216,69,106"         # accent tints: rgba(ACCENT_RGB, alpha)
 
 
 def _theme_map():
-    """Digonto OS themes (Settings > Appearance): Dusk (default), Night Sky, Ocean. On Digonto OS the colour map
+    """Digonto OS themes (Settings > Appearance): Dusk (default), Night Sky, Ocean, Sunset. On Digonto OS the colour map
     comes from /usr/share/digonto/themes/<theme>.map; everywhere else the apps stay Dusk."""
     try:
         import json
         base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
         with open(os.path.join(base, "digonto", "theme.json")) as f:
             name = json.load(f).get("theme", "dusk")
-        if name not in ("night", "ocean"):
+        if name not in ("night", "ocean", "sunset"):
             return []
         pairs = []
         with open(f"/usr/share/digonto/themes/{name}.map") as f:
