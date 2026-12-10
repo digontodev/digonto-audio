@@ -806,6 +806,7 @@ class Frame(QObject):
 
     RADIUS = 12
     EDGE = 6
+    RIM = 4           # narrow glass rim all round (like the windows on macOS)
     changed = Signal()
 
     def __init__(self, win, name, icon=None, place_titlebar=True, menus_elsewhere=False):
@@ -918,7 +919,7 @@ class Frame(QObject):
         m = 0 if (self.win.isMaximized() or self.win.isFullScreen()) else self.EDGE
         # one pixel more than the edge: the window's content sits inside the light border, so the border is
         # the same thin line on all four sides (the content used to cover it left, right and below)
-        m = m + 1 if m else 0
+        m = m + self.RIM if m else 0
         self.win.setContentsMargins(m, m, m, m)
 
     # ---- events of the window: paint the glass, resize from the edges
@@ -928,6 +929,15 @@ class Frame(QObject):
         t = ev.type()
         if t == QEvent.Paint:
             self._paint()
+            return False
+        if t == QEvent.StyleChange:
+            # the program gave the window a new style sheet: keep ours in it, or the glass rim turns into a
+            # dark box again
+            rule = '*[dgFramed="true"] { background: transparent; border: none; }'
+            ss = self.win.styleSheet() or ""
+            if rule not in ss:
+                QTimer.singleShot(0, lambda: self.win.setStyleSheet((ss + "\n" + rule).strip())
+                                  if rule not in (self.win.styleSheet() or "") else None)
             return False
         if t == QEvent.WindowStateChange:
             self._margins()
@@ -963,7 +973,14 @@ class Frame(QObject):
         path.addRoundedRect(r, rad, rad)
         a = round(self.alpha() * 255 / 100)
         p.fillPath(path, QColor(GLASS_RGB[0], GLASS_RGB[1], GLASS_RGB[2], a))
-        p.setPen(QPen(QColor(255, 255, 255, 36), 1))
+        if m:            # the glass rim: the content area sits RIM px inside, a touch deeper, like macOS windows
+            inner = r.adjusted(self.RIM, self.RIM, -self.RIM, -self.RIM)
+            ip = QPainterPath()
+            ip.addRoundedRect(inner, max(4, rad - self.RIM), max(4, rad - self.RIM))
+            p.fillPath(ip, QColor(0, 0, 0, 34))
+            p.setPen(QPen(QColor(255, 255, 255, 22), 1))
+            p.drawPath(ip)
+        p.setPen(QPen(QColor(255, 255, 255, 60), 1))
         p.drawPath(path)
         if m:            # a soft shadow ring in the resize margin (frameless windows get none from the desktop)
             for i in range(1, m + 1):
