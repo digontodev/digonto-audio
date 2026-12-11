@@ -107,16 +107,8 @@ def window_blur_on():
             v = json.load(f).get("window_blur")
     except (OSError, ValueError, TypeError, AttributeError):
         v = None
-    if v is not None:
-        return bool(v)
-    import glob                     # default: blur only with a real graphics driver (not in virtual machines)
-    virt = ("virtio_gpu", "virtio-pci", "qxl", "vmwgfx", "bochs-drm", "bochs", "cirrus", "cirrus-qemu",
-            "simpledrm", "vboxvideo")
-    for card in glob.glob("/sys/class/drm/card[0-9]"):
-        drv = os.path.basename(os.path.realpath(card + "/device/driver"))
-        if drv and drv not in virt:
-            return True
-    return False
+    # off unless turned on in Settings (the rounded blur showed a square box behind the corners, Dec 2026)
+    return bool(v)
 
 
 def publish_glass(inset, radius):
@@ -864,6 +856,8 @@ class Frame(QObject):
         if place_titlebar and hasattr(win, "setMenuWidget"):
             self._wrap_mainwindow()
         win.installEventFilter(self)
+        # the resize arrow belongs to the border only: back to normal once the mouse is over the content
+        QApplication.instance().installEventFilter(self)
         self._margins()
         # the transparency level follows Digonto Settings at once (no polling)
         self.watch = QFileSystemWatcher(self)
@@ -963,6 +957,12 @@ class Frame(QObject):
     # ---- events of the window: paint the glass, resize from the edges
     def eventFilter(self, obj, ev):
         if obj is not self.win:
+            if ev.type() == QEvent.Enter and isinstance(obj, QWidget):
+                try:
+                    if obj.window() is self.win and self.win.testAttribute(Qt.WA_SetCursor):
+                        self.win.unsetCursor()
+                except RuntimeError:
+                    pass
             return False
         t = ev.type()
         if t == QEvent.Paint:
