@@ -389,10 +389,10 @@ QProgressBar::chunk {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {
 QSlider::groove:horizontal {{ height: 4px; background: rgba(255,255,255,0.15); border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {AMBER}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ background: white; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
-QScrollBar:vertical {{ background: transparent; width: 12px; margin: 0; }}
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 14px 3px 14px 0; }}
 QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.20); min-height: 30px; border-radius: 4px; margin: 2px; }}
 QScrollBar::handle:vertical:hover {{ background: rgba(255,255,255,0.32); }}
-QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 0 14px 3px 14px; }}
 QScrollBar::handle:horizontal {{ background: rgba(255,255,255,0.20); min-width: 30px; border-radius: 4px; margin: 2px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
