@@ -21,6 +21,7 @@ import sys
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QFileSystemWatcher, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen,
+                           QRegion,
                            QPixmap, QPolygonF, QRadialGradient)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
                                QMenuBar, QPushButton, QSizePolicy, QStyledItemDelegate, QTextBrowser, QVBoxLayout,
@@ -389,10 +390,10 @@ QProgressBar::chunk {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {
 QSlider::groove:horizontal {{ height: 4px; background: rgba(255,255,255,0.15); border-radius: 2px; }}
 QSlider::sub-page:horizontal {{ background: {AMBER}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ background: white; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
-QScrollBar:vertical {{ background: transparent; width: 12px; margin: 14px 3px 14px 0; }}
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 22px 3px 22px 0; }}
 QScrollBar::handle:vertical {{ background: rgba(255,255,255,0.20); min-height: 30px; border-radius: 4px; margin: 2px; }}
 QScrollBar::handle:vertical:hover {{ background: rgba(255,255,255,0.32); }}
-QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 0 14px 3px 14px; }}
+QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 0 22px 3px 22px; }}
 QScrollBar::handle:horizontal {{ background: rgba(255,255,255,0.20); min-width: 30px; border-radius: 4px; margin: 2px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
@@ -857,7 +858,9 @@ class Frame(QObject):
             self._wrap_mainwindow()
         win.installEventFilter(self)
         # the resize arrow belongs to the border only: back to normal once the mouse is over the content
-        QApplication.instance().installEventFilter(self)
+        # (not in programs with the web engine: a Python filter on the whole program recurses inside it)
+        if "PySide6.QtWebEngineCore" not in sys.modules:
+            QApplication.instance().installEventFilter(self)
         self._margins()
         # the transparency level follows Digonto Settings at once (no polling)
         self.watch = QFileSystemWatcher(self)
@@ -980,9 +983,13 @@ class Frame(QObject):
         if t == QEvent.WindowStateChange:
             self._margins()
             self.win.update()
+            QTimer.singleShot(0, self._shape)
+        elif t == QEvent.Resize:
+            self._shape()
         elif t == QEvent.Show:
             self.menubar_setup()
             QTimer.singleShot(0, self._check_blur)
+            QTimer.singleShot(0, self._shape)
         elif t == QEvent.MouseMove:
             self._cursor(ev.position().toPoint())
         elif t == QEvent.MouseButtonPress and ev.button() == Qt.LeftButton:
@@ -993,6 +1000,22 @@ class Frame(QObject):
         elif t == QEvent.Leave:
             self.win.unsetCursor()
         return False
+
+    def _shape(self):
+        """a window that got no transparency from the system (it showed a black square around the glass):
+        cut it to the rounded glass itself. Windows with transparency keep their soft edge and no mask."""
+        w = self.win
+        h = w.windowHandle()
+        if h is None:
+            return
+        if h.format().alphaBufferSize() > 0 or w.isMaximized() or w.isFullScreen():
+            if not w.mask().isEmpty():
+                w.clearMask()
+            return
+        m = self.EDGE
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(w.rect()).adjusted(m, m, -m, -m), self.RADIUS, self.RADIUS)
+        w.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def _check_blur(self):
         b = blur_behind(self.win)
