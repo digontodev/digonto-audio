@@ -20,11 +20,11 @@ import subprocess
 import sys
 
 from PySide6.QtCore import QElapsedTimer, QEvent, QFileSystemWatcher, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen,
+from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen,
                            QRegion,
                            QPixmap, QPolygonF, QRadialGradient)
-from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
-                               QMenuBar, QPushButton, QSizePolicy, QStyledItemDelegate, QTextBrowser, QVBoxLayout,
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
+                               QMenu, QMenuBar, QPushButton, QSizePolicy, QStyledItemDelegate, QTextBrowser, QVBoxLayout,
                                QWidget)
 
 # ------------------------------------------------------------------------------------------------ colours --
@@ -326,7 +326,7 @@ QToolTip {{ background: #241A4A; color: {TEXT}; border: 1px solid rgba(255,255,2
 QMenuBar {{ background: transparent; color: {TEXT}; spacing: 2px; }}
 QMenuBar::item {{ background: transparent; padding: 5px 10px; border-radius: 6px; }}
 QMenuBar::item:selected, QMenuBar::item:pressed {{ background: rgba(255,255,255,0.10); }}
-QMenu {{ background: #241A4A; color: {TEXT}; border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px; }}
+QMenu {{ background: transparent; color: {TEXT}; border: none; padding: 8px; }}
 QMenu::item {{ padding: 7px 26px 7px 14px; border-radius: 6px; background: transparent; }}
 QMenu::item:selected {{ background: rgba({ACCENT_RGB},0.18); color: {AMBER_LIGHT}; }}
 QMenu::item:disabled {{ color: #7E6F98; }}
@@ -410,6 +410,109 @@ QWidget#dgSolid {{ background: {SOLID}; }}
 """
 
 
+def rim_for(w, h):
+    """glass rim width: 4 px on ordinary windows, 2 px on small ones so it stays in proportion"""
+    return 4 if min(w, h) >= 360 else 2
+
+
+def paint_rim(p, r, rad, rim):
+    """the glass rim like a pane's polished edge: a band of lighter glass, brightest at the top where light
+    falls, a faint shine along its middle, and a shadow line where the deeper content area begins"""
+    outer = QPainterPath()
+    outer.addRoundedRect(r, rad, rad)
+    if rim > 0:
+        ir = max(3.0, rad - rim)
+        inner = QPainterPath()
+        inner.addRoundedRect(r.adjusted(rim, rim, -rim, -rim), ir, ir)
+        g = QLinearGradient(0, r.top(), 0, r.bottom())
+        g.setColorAt(0.0, QColor(255, 255, 255, 62))
+        g.setColorAt(0.12, QColor(255, 255, 255, 34))
+        g.setColorAt(1.0, QColor(255, 255, 255, 18))
+        p.fillPath(outer.subtracted(inner), g)
+        p.fillPath(inner, QColor(0, 0, 0, 34))
+        if rim >= 3:
+            mid = QPainterPath()
+            h = rim / 2
+            mid.addRoundedRect(r.adjusted(h, h, -h, -h), rad - h, rad - h)
+            sg = QLinearGradient(0, r.top(), 0, r.bottom())
+            sg.setColorAt(0.0, QColor(255, 255, 255, 46))
+            sg.setColorAt(0.5, QColor(255, 255, 255, 14))
+            sg.setColorAt(1.0, QColor(255, 255, 255, 22))
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QBrush(sg), 0.8))
+            p.drawPath(mid)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(0, 0, 0, 64), 1))
+        p.drawPath(inner)
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(QColor(255, 255, 255, 80), 1))
+    p.drawPath(outer)
+
+
+MENU_RADIUS = 12
+DIALOG_RADIUS = 16
+DIALOG_TITLE = 30
+
+
+def _glass_rgba(alpha):
+    return QColor(GLASS_RGB[0], GLASS_RGB[1], GLASS_RGB[2], round(alpha * 255))
+
+
+class _GlassPopups(QObject):
+    """menus get our glass with a 4 px rim; plain dialogs (messages, questions, inputs) become small glass windows
+    with a 2 px rim and their title on top. File pickers and dialogs that draw themselves are left alone."""
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t == QEvent.Polish:
+            if isinstance(obj, QMenu) and not obj.property("_dg_glass"):
+                obj.setProperty("_dg_glass", True)
+                obj.setWindowFlags(obj.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+                obj.setAttribute(Qt.WA_TranslucentBackground, True)
+            elif isinstance(obj, QDialog) and not isinstance(obj, QFileDialog) and not obj.property("_dg_glass") \
+                    and not (obj.windowFlags() & Qt.FramelessWindowHint):
+                obj.setProperty("_dg_glass", True)
+                obj.setProperty("_dg_dialog", True)
+                obj.setWindowFlags(obj.windowFlags() | Qt.FramelessWindowHint)
+                obj.setAttribute(Qt.WA_TranslucentBackground, True)
+                obj.setStyleSheet(obj.styleSheet() + "\nQDialog, QMessageBox, QInputDialog, QProgressDialog"
+                                  " { background: transparent; }")
+                m = obj.contentsMargins()
+                obj.setContentsMargins(m.left() + 6, m.top() + DIALOG_TITLE, m.right() + 6, m.bottom() + 6)
+            return False
+        if not obj.property("_dg_glass") or not isinstance(obj, (QMenu, QDialog)):
+            return False
+        dialog = isinstance(obj, QDialog)
+        if t == QEvent.Paint:
+            rad = DIALOG_RADIUS if dialog else MENU_RADIUS
+            p = QPainter(obj)
+            p.setRenderHint(QPainter.Antialiasing)
+            r = QRectF(obj.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+            path = QPainterPath()
+            path.addRoundedRect(r, rad, rad)
+            p.fillPath(path, _glass_rgba(0.95 if dialog else 0.97))
+            paint_rim(p, r, rad, rim_for(obj.width(), obj.height()) if dialog else 4)
+            if dialog and obj.windowTitle():
+                f = QFont(obj.font())
+                f.setPixelSize(13)
+                f.setBold(True)
+                p.setFont(f)
+                p.setPen(QColor(255, 255, 255, 220))
+                p.drawText(QRectF(14, 4, obj.width() - 28, DIALOG_TITLE - 2), Qt.AlignCenter,
+                           p.fontMetrics().elidedText(obj.windowTitle(), Qt.ElideRight, obj.width() - 40))
+            p.end()
+        elif t == QEvent.MouseButtonPress and dialog and ev.button() == Qt.LeftButton and obj.windowHandle():
+            obj.windowHandle().startSystemMove()           # frameless: move it by any empty spot
+            return True
+        return False
+
+
+def _install_popups(app):
+    if not hasattr(app, "_dg_popups"):
+        app._dg_popups = _GlassPopups(app)
+        app.installEventFilter(app._dg_popups)
+
+
 class _ComboFix(QObject):
     """styled drop-down lists need a styled delegate to paint their selected row properly"""
 
@@ -487,6 +590,8 @@ def apply_theme(app):
     if not hasattr(app, "_dg_combofix"):
         app._dg_combofix = _ComboFix(app)
         app.installEventFilter(app._dg_combofix)
+    if "PySide6.QtWebEngineCore" not in sys.modules:
+        _install_popups(app)
 
 
 def primary(button):
@@ -954,8 +1059,10 @@ class Frame(QObject):
         m = 0 if (self.win.isMaximized() or self.win.isFullScreen()) else self.EDGE
         # one pixel more than the edge: the window's content sits inside the light border, so the border is
         # the same thin line on all four sides (the content used to cover it left, right and below)
-        m = m + self.RIM if m else 0
-        self.win.setContentsMargins(m, m, m, m)
+        self.rim = rim_for(self.win.width() - 2 * self.EDGE, self.win.height() - 2 * self.EDGE)
+        m = m + self.rim if m else 0
+        if self.win.contentsMargins().left() != m:
+            self.win.setContentsMargins(m, m, m, m)
 
     # ---- events of the window: paint the glass, resize from the edges
     def eventFilter(self, obj, ev):
@@ -986,6 +1093,9 @@ class Frame(QObject):
             QTimer.singleShot(0, self._shape)
         elif t == QEvent.Resize:
             self._shape()
+            if not (self.win.isMaximized() or self.win.isFullScreen()) and \
+                    rim_for(self.win.width() - 2 * self.EDGE, self.win.height() - 2 * self.EDGE) != getattr(self, "rim", 0):
+                QTimer.singleShot(0, self._margins)
         elif t == QEvent.Show:
             self.menubar_setup()
             QTimer.singleShot(0, self._check_blur)
@@ -1034,15 +1144,7 @@ class Frame(QObject):
         path.addRoundedRect(r, rad, rad)
         a = round(self.alpha() * 255 / 100)
         p.fillPath(path, QColor(GLASS_RGB[0], GLASS_RGB[1], GLASS_RGB[2], a))
-        if m:            # the glass rim: the content area sits RIM px inside, a touch deeper, like macOS windows
-            inner = r.adjusted(self.RIM, self.RIM, -self.RIM, -self.RIM)
-            ip = QPainterPath()
-            ip.addRoundedRect(inner, max(4, rad - self.RIM), max(4, rad - self.RIM))
-            p.fillPath(ip, QColor(0, 0, 0, 34))
-            p.setPen(QPen(QColor(255, 255, 255, 22), 1))
-            p.drawPath(ip)
-        p.setPen(QPen(QColor(255, 255, 255, 60), 1))
-        p.drawPath(path)
+        paint_rim(p, r, rad, getattr(self, "rim", self.RIM) if m else 0)
         if m:            # a soft shadow ring in the resize margin (frameless windows get none from the desktop)
             for i in range(1, m + 1):
                 sh = QPainterPath()
@@ -1792,6 +1894,8 @@ def patch_ui(ns):
             app._dg_combofix = _ComboFix(app)
             app._combofix = app._dg_combofix                 # digonto_browser.no_app_filters() finds it here
             app.installEventFilter(app._dg_combofix)
+        if "PySide6.QtWebEngineCore" not in sys.modules:
+            _install_popups(app)
     ns["apply_theme"] = apply_dark
 
     if old_setup is not None and not getattr(old_setup, "_dg", False):
