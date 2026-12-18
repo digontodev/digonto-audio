@@ -469,22 +469,33 @@ def de_click(x, sr, strength=5.0):
 
 
 def _phase_vocoder(sig, rate, n_fft=2048, hop=512):
+    """phase vocoder with identity phase locking (Laroche & Dolson): each band follows the strongest band next to
+    it, so the parts of one note stay in step - no quiet, 'phasey' sound after stretching"""
     S = stft(sig, n_fft, hop)
-    n_fr = S.shape[0]
+    n_fr, n_bins = S.shape
     steps = np.arange(0, n_fr - 1, rate)
-    omega = 2 * np.pi * hop * np.arange(S.shape[1]) / n_fft
-    phase = np.angle(S[0])
-    out = np.empty((len(steps), S.shape[1]), dtype=np.complex128)
-    last = np.angle(S[0])
+    omega = 2 * np.pi * hop * np.arange(n_bins) / n_fft
+    bins = np.arange(n_bins)
+    out = np.empty((len(steps), n_bins), dtype=np.complex128)
+    ph = np.angle(S[0])
     for k, s in enumerate(steps):
         i = int(s)
         fr = s - i
         a, b = S[i], S[i + 1]
         mag = (1 - fr) * np.abs(a) + fr * np.abs(b)
-        out[k] = mag * np.exp(1j * phase)
-        d = np.angle(b) - np.angle(a) - omega
-        d -= 2 * np.pi * np.round(d / (2 * np.pi))
-        phase = phase + omega + d
+        if k > 0:
+            d = np.angle(b) - np.angle(a) - omega
+            d -= 2 * np.pi * np.round(d / (2 * np.pi))
+            adv = ph + omega + d                                  # every band moves on by its own frequency
+            m = np.abs(b)
+            pk = np.where((m[1:-1] > m[:-2]) & (m[1:-1] >= m[2:]))[0] + 1
+            if len(pk):
+                owner = pk[np.clip(np.searchsorted((pk[:-1] + pk[1:]) / 2.0, bins), 0, len(pk) - 1)]
+                ref = np.angle(b)
+                ph = adv[owner] + ref - ref[owner]                # locked to the strongest band nearby
+            else:
+                ph = adv
+        out[k] = mag * np.exp(1j * ph)
     return out
 
 
