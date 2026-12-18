@@ -38,6 +38,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Icons from digonto-brand (the source of every Digonto logo)
+        shell: bash
+        env:
+          BRAND_TOKEN: ${{ secrets.BRAND_TOKEN }}
+        run: bash src/digonto-audio/tools/sync-brand.sh
       - name: Libraries (exact versions, SHA-256 checked)
         shell: bash
         run: |

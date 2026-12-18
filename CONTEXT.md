@@ -59,6 +59,8 @@ Linux .debs (amd64 + arm64), signs them into the apt repo, and PCs get them with
 The .deb must install on plain Debian 13 using Debian packages only.
 
 ## Rules (keep them)
+- **The icon comes from `digontodev/digonto-brand`.** Change it there, then run `tools/sync-brand.sh` (copies the
+  app pack into `assets/`). Every release runs it too when the organisation secret `BRAND_TOKEN` is set.
 - **Offline, always.** No sending user data anywhere, no phone-home, no self-updates.
 - **Light.** Few dependencies (stdlib + what is in requirements.txt, pinned with hashes); no idle timers or polling;
   animations only when visible. DigontoOS must run well on old PCs and save battery.
