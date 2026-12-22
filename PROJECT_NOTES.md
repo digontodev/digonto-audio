@@ -3,12 +3,13 @@
 Updated 22 Dec 2026. Context and rules: [CONTEXT.md](CONTEXT.md).
 
 ## Status
-- Version in `digonto-app.json`: **1.7.10**
+- Version in `digonto-app.json`: **1.7.11**
 - Newest published release: **v1.7.9 (2026-12-19)**
 - Builds: Linux amd64 + arm64 (.deb), Windows (.exe), macOS Intel + M chip (.dmg).
 - Shipped in DigontoOS through the apt repo (digonto-os-update).
 
 ## Last changes
+- 1.7.11 (22 Dec): liquid glass - shiny glass buttons, calm glass scroll bars with round arrow buttons, glass-ball window buttons; on Digonto OS the window glass, colours and the app's logo follow the theme (Dusk / Night Sky) and the program restarts itself in the new theme (not while there are unsaved changes)
 - 1.7.10 (22 Dec): macOS: no more dark square corners (no own shadow ring there, macOS draws the shadow); the same 3-row dotted resize corner in every program; dialogs can never crash the glass painting
 - 1.7.9 (19 Dec): Digonto Logo removed from the shared help texts (Logo was dropped; it lives inside Vector)
 - 1.7.8 (19 Dec): faster – no Python filter on every event any more (menus, dialogs and drop-downs are set up once through the style; the resize arrow filter only while the arrow shows), same look
