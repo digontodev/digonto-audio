@@ -263,7 +263,7 @@ struct HomeView: View {
                     }
                 }
                 Button { rec.recording ? rec.stop() : rec.start() } label: {
-                    Image(systemName: rec.recording ? "stop.fill" : "mic.fill").font(.title).foregroundStyle(Dg.deep)
+                    Image(systemName: rec.recording ? "stop.fill" : "mic.fill").font(.title).foregroundStyle(.white)
                         .frame(width: 76, height: 76).background(Dg.main).clipShape(Circle()).shadow(radius: 6)
                 }
             }
