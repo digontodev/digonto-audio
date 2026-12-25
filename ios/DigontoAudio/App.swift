@@ -174,7 +174,11 @@ final class Recorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
 struct DigontoAudioApp: App {
     @StateObject private var rec = Recorder()
     var body: some Scene {
-        WindowGroup { HomeView().environmentObject(rec).tint(Dg.wine) }
+        WindowGroup {
+            OpeningHost(title: "Digonto Audio") {
+     HomeView().environmentObject(rec).tint(Dg.wine) 
+            }
+        }
     }
 }
 
