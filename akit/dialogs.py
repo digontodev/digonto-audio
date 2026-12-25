@@ -1,4 +1,10 @@
 """Digonto Audio - dialogs: effect settings with preview, export, record, cut by time, generate, statistics."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import os
 
 import numpy as np
@@ -52,10 +58,10 @@ class EffectDialog(QDialog):
         v = QVBoxLayout(self)
         v.addLayout(form)
         row = QHBoxLayout()
-        self.prev = QPushButton("▶ Preview")
+        self.prev = QPushButton(_t("▶ Preview"))
         self.prev.setToolTip(f"Plays the first {int(PREVIEW_SECS)} seconds of the selection with this effect")
         self.prev.clicked.connect(self.preview)
-        stop = QPushButton("■ Stop")
+        stop = QPushButton(_t("■ Stop"))
         stop.clicked.connect(lambda: self.player.stop())
         row.addWidget(self.prev)
         row.addWidget(stop)
@@ -80,7 +86,7 @@ class EffectDialog(QDialog):
             y = self.fn(piece, self.sr, self.params(), self.ctx)
         except Exception as e:
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.warning(self, "Preview", str(e))
+            QMessageBox.warning(self, _t("Preview"), str(e))
             return
         y = np.clip(y, -1, 1)
         self.player.play(y, self.sr, 0, len(y))
@@ -111,7 +117,7 @@ class CutDialog(QDialog):
 
     def __init__(self, parent, total_sec, a_sec, b_sec):
         super().__init__(parent)
-        self.setWindowTitle("Cut by time (milliseconds)")
+        self.setWindowTitle(_t("Cut by time (milliseconds)"))
         self.action = None
         self.total = total_sec
         v = QVBoxLayout(self)
@@ -138,7 +144,7 @@ class CutDialog(QDialog):
             b.clicked.connect(lambda _=False, k=key: self._go(k))
             grid.addWidget(b)
         v.addLayout(grid)
-        c = QPushButton("Cancel")
+        c = QPushButton(_t("Cancel"))
         c.clicked.connect(self.reject)
         v.addWidget(c)
 
@@ -161,7 +167,7 @@ class CutDialog(QDialog):
 class ExportDialog(QDialog):
     def __init__(self, parent, have_sel, n_markers, sr, ch, title=""):
         super().__init__(parent)
-        self.setWindowTitle("Export / Save as…")
+        self.setWindowTitle(_t("Export / Save as…"))
         v = QVBoxLayout(self)
         form = QFormLayout()
         self.fmt = QComboBox()
@@ -177,7 +183,7 @@ class ExportDialog(QDialog):
         self.rate.addItem(f"Keep ({sr} Hz)", 0)
         for r in (8000, 16000, 22050, 32000, 44100, 48000, 96000):
             self.rate.addItem(f"{r} Hz", r)
-        self.mono = QCheckBox("Mono (one channel)")
+        self.mono = QCheckBox(_t("Mono (one channel)"))
         self.mono.setChecked(ch == 1)
         self.mono.setEnabled(ch > 1)
         self.scope = QComboBox()
@@ -190,17 +196,17 @@ class ExportDialog(QDialog):
         self.t_title, self.t_artist = QLineEdit(title), QLineEdit()
         form.addRow("Format", self.fmt)
         form.addRow("", self.desc)
-        self.l_kbps = QLabel("Quality")
+        self.l_kbps = QLabel(_t("Quality"))
         form.addRow(self.l_kbps, self.kbps)
         form.addRow("Sample rate", self.rate)
         form.addRow("", self.mono)
         form.addRow("What to save", self.scope)
-        self.tag_row = (QLabel("Title"), QLabel("Artist"))
+        self.tag_row = (QLabel(_t("Title")), QLabel(_t("Artist")))
         form.addRow(self.tag_row[0], self.t_title)
         form.addRow(self.tag_row[1], self.t_artist)
         v.addLayout(form)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.button(QDialogButtonBox.Ok).setText("Save…")
+        bb.button(QDialogButtonBox.Ok).setText(_t("Save…"))
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
@@ -280,7 +286,7 @@ class NewDialog(QDialog):
 class StatsDialog(QDialog):
     def __init__(self, parent, st, sr, name):
         super().__init__(parent)
-        self.setWindowTitle("Statistics")
+        self.setWindowTitle(_t("Statistics"))
         v = QVBoxLayout(self)
         lines = [("Length", fmt_time(st["seconds"])), ("Samples", f"{st['samples']:,}"), ("Sample rate", f"{sr} Hz"),
                  ("Channels", "Stereo" if st["channels"] == 2 else "Mono"),
@@ -361,7 +367,7 @@ class Meter(QWidget):
 class RecordDialog(QDialog):
     def __init__(self, parent, recorder, devices):
         super().__init__(parent)
-        self.setWindowTitle("Record")
+        self.setWindowTitle(_t("Record"))
         self.rec = recorder
         self.audio = None
         v = QVBoxLayout(self)
@@ -391,15 +397,15 @@ class RecordDialog(QDialog):
         self.msg.setStyleSheet("color:#B00020;")
         v.addWidget(self.msg)
         row = QHBoxLayout()
-        self.go = QPushButton("● Record")
+        self.go = QPushButton(_t("● Record"))
         self.go.setStyleSheet("QPushButton{color:#B00020; font-weight:bold;}")
         self.go.clicked.connect(self.toggle)
         row.addWidget(self.go)
-        self.use = QPushButton("Use recording")
+        self.use = QPushButton(_t("Use recording"))
         self.use.setEnabled(False)
         self.use.clicked.connect(self.accept)
         row.addWidget(self.use)
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(_t("Cancel"))
         cancel.clicked.connect(self.reject)
         row.addWidget(cancel)
         v.addLayout(row)
@@ -413,7 +419,7 @@ class RecordDialog(QDialog):
         if self.rec.recording:
             self.audio = self.rec.stop()
             self.tm.stop()
-            self.go.setText("● Record again")
+            self.go.setText(_t("● Record again"))
             self.use.setEnabled(len(self.audio) > 0)
             for w in (self.dev, self.ch, self.sr):
                 w.setEnabled(True)
@@ -421,7 +427,7 @@ class RecordDialog(QDialog):
             self.msg.setText("")
             self.rec.device = self.dev.currentData()
             if self.rec.start(self.sr.currentData(), self.ch.currentData()):
-                self.go.setText("■ Stop")
+                self.go.setText(_t("■ Stop"))
                 self.use.setEnabled(False)
                 self.tm.start(50)
                 for w in (self.dev, self.ch, self.sr):

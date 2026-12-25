@@ -1,5 +1,11 @@
 """Digonto Audio - multitrack mixer: tracks with clips on a timeline, trim / split / fades, volume and pan, mix down.
 Saved as a .dmix file (a zip with the mix settings and a copy of every sound that is used)."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import copy
 import json
 import math
@@ -185,12 +191,12 @@ class Header(QFrame):
         self.vol = QSlider(Qt.Horizontal)
         self.vol.setRange(-30, 12)
         self.vol.setValue(int(t["vol"]))
-        self.vol.setToolTip("Volume (dB)")
+        self.vol.setToolTip(_t("Volume (dB)"))
         self.vol.valueChanged.connect(lambda x: (t.__setitem__("vol", float(x)), self.changed.emit()))
         self.pan = QSlider(Qt.Horizontal)
         self.pan.setRange(-100, 100)
         self.pan.setValue(int(t["pan"] * 100))
-        self.pan.setToolTip("Left - right")
+        self.pan.setToolTip(_t("Left - right"))
         self.pan.valueChanged.connect(lambda x: (t.__setitem__("pan", x / 100.0), self.changed.emit()))
         for lab, w in (("Vol", self.vol), ("Pan", self.pan)):
             h = QHBoxLayout()
@@ -435,7 +441,7 @@ class MultitrackWindow(QMainWindow):
         self.player.position.connect(self._pos)
         self.player.stopped.connect(self._stopped)
         self._base = 0.0
-        self.setWindowTitle("Multitrack - Digonto Audio")
+        self.setWindowTitle(_t("Multitrack - Digonto Audio"))
         self.resize(1180, 620)
         self._build()
         self.rebuild()
@@ -509,10 +515,10 @@ class MultitrackWindow(QMainWindow):
         panel.setObjectName("cp")
         pl = QVBoxLayout(panel)
         pl.setContentsMargins(10, 10, 10, 10)
-        t = QLabel("CLIP")
+        t = QLabel(_t("CLIP"))
         t.setStyleSheet("font-weight:700; color:#5B5278; font-size:11px;")
         pl.addWidget(t)
-        self.p_name = QLabel("Select a clip")
+        self.p_name = QLabel(_t("Select a clip"))
         self.p_name.setWordWrap(True)
         pl.addWidget(self.p_name)
         self.sp = {}
@@ -529,7 +535,7 @@ class MultitrackWindow(QMainWindow):
             pl.addWidget(s)
             self.sp[key] = s
         pl.addStretch(1)
-        tip = QLabel("Drag a clip to move it. Drag its edges to trim. Click the ruler to place the cursor. Ctrl + wheel zooms.")
+        tip = QLabel(_t("Drag a clip to move it. Drag its edges to trim. Click the ruler to place the cursor. Ctrl + wheel zooms."))
         tip.setWordWrap(True)
         tip.setStyleSheet("color:#6B6385; font-size:11px;")
         pl.addWidget(tip)
@@ -537,7 +543,7 @@ class MultitrackWindow(QMainWindow):
         v.addLayout(body, 1)
         self.setCentralWidget(c)
         mb = self.menuBar()
-        fm = mb.addMenu("&Mix")
+        fm = mb.addMenu(_t("&Mix"))
         for text, fn, key in (("Open mix…", self.open_mix, "Ctrl+O"), ("Save mix", self.save, "Ctrl+S"), ("Save mix as…", lambda: self.save(True), "Ctrl+Shift+S"),
                               ("Undo", self.do_undo, "Ctrl+Z"), ("Redo", self.do_redo, "Ctrl+Shift+Z")):
             a = fm.addAction(text)
@@ -575,23 +581,23 @@ class MultitrackWindow(QMainWindow):
 
     def add_menu(self):
         m = QMenu(self)
-        m.addAction("From a file…", self.add_file)
+        m.addAction(_t("From a file…"), self.add_file)
         docs = [d for d in self.main.docs() if d is not None]
         if docs:
             m.addSeparator()
             for d in docs:
-                m.addAction("Open sound: " + d.name, lambda d=d: self.add_source(Source(d.name, d.x, d.sr)))
+                m.addAction(_t("Open sound: ") + d.name, lambda d=d: self.add_source(Source(d.name, d.x, d.sr)))
         m.exec(self.b_add.mapToGlobal(self.b_add.rect().bottomLeft()))
 
     def add_file(self):
         last = str(self.main.settings.value("last_dir", os.path.expanduser("~")))
         flt = "Sound files (" + " ".join("*." + e for e in aio.OPEN_EXTS.split()) + ");;All files (*)"
-        paths, _ = QFileDialog.getOpenFileNames(self, "Add sound", last, flt)
+        paths, _ = QFileDialog.getOpenFileNames(self, _t("Add sound"), last, flt)
         for p in paths:
             try:
                 x, sr, _e = aio.load(p)
             except Exception as e:  # noqa
-                QMessageBox.warning(self, "Add sound", f"{os.path.basename(p)}\n\n{e}")
+                QMessageBox.warning(self, _t("Add sound"), f"{os.path.basename(p)}\n\n{e}")
                 continue
             self.add_source(Source(os.path.splitext(os.path.basename(p))[0], x, sr))
 
@@ -746,7 +752,7 @@ class MultitrackWindow(QMainWindow):
     def mixdown(self):
         x = self.mix.render(0.0)
         if not len(x):
-            QMessageBox.information(self, "Mix down", "There is nothing to mix yet. Add a sound first.")
+            QMessageBox.information(self, _t("Mix down"), "There is nothing to mix yet. Add a sound first.")
             return
         pk = float(np.abs(x).max())
         note = ""
@@ -761,7 +767,7 @@ class MultitrackWindow(QMainWindow):
     def save(self, as_new=False):
         p = self.path
         if as_new or not p:
-            p, _ = QFileDialog.getSaveFileName(self, "Save mix", (self.path or "mix") if self.path else "mix" + MIX_EXT, "Digonto Audio mix (*.dmix)")
+            p, _ = QFileDialog.getSaveFileName(self, _t("Save mix"), (self.path or "mix") if self.path else "mix" + MIX_EXT, "Digonto Audio mix (*.dmix)")
             if not p:
                 return False
             if not p.lower().endswith(MIX_EXT):
@@ -769,7 +775,7 @@ class MultitrackWindow(QMainWindow):
         try:
             self.mix.save(p)
         except Exception as e:  # noqa
-            QMessageBox.warning(self, "Save mix", str(e))
+            QMessageBox.warning(self, _t("Save mix"), str(e))
             return False
         self.path, self.dirty = p, False
         self.mark()
@@ -778,12 +784,12 @@ class MultitrackWindow(QMainWindow):
         return True
 
     def open_mix(self):
-        p, _ = QFileDialog.getOpenFileName(self, "Open mix", "", "Digonto Audio mix (*.dmix)")
+        p, _ = QFileDialog.getOpenFileName(self, _t("Open mix"), "", "Digonto Audio mix (*.dmix)")
         if p:
             try:
                 m = Mix.load(p)
             except Exception as e:  # noqa
-                QMessageBox.warning(self, "Open mix", str(e))
+                QMessageBox.warning(self, _t("Open mix"), str(e))
                 return
             self.mix, self.path = m, p
             self.view.mix = m
@@ -797,7 +803,7 @@ class MultitrackWindow(QMainWindow):
     def closeEvent(self, ev):
         self.player.stop()
         if self.dirty and any(t["clips"] for t in self.mix.tracks):
-            r = QMessageBox.question(self, "Close", "Save this mix first?", QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
+            r = QMessageBox.question(self, _t("Close"), "Save this mix first?", QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
             if r == QMessageBox.Cancel or (r == QMessageBox.Save and not self.save()):
                 ev.ignore()
                 return
