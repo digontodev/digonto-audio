@@ -42,7 +42,7 @@ class MainActivity : AppCompatActivity() {
 
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (res[Manifest.permission.RECORD_AUDIO] == true) startRec()
-        else Toast.makeText(this, "Digonto Audio needs the microphone to record", Toast.LENGTH_LONG).show()
+        else Toast.makeText(this, tr("Digonto Audio needs the microphone to record"), Toast.LENGTH_LONG).show()
     }
 
     private val tick = object : Runnable {
@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Dg.PAPER) }
-        root.addView(header("Digonto Audio", "Record, trim and share - offline", null))
+        root.addView(header(tr("Digonto Audio"), "Record, trim and share - offline", null))
 
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
         }
         row.addView(recBtn, LinearLayout.LayoutParams(dp(120), dp(120)))
         pauseBtn = TextView(this).apply {
-            text = "Pause"
+            text = tr("Pause")
             gravity = Gravity.CENTER
             textSize = 15f
             setTextColor(Dg.INK)
@@ -92,7 +92,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(top)
 
         root.addView(TextView(this).apply {
-            text = "Recordings"
+            text = tr("Recordings")
             textSize = 15f
             setTextColor(Dg.INK)
             setTypeface(typeface, Typeface.BOLD)
@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
         setContentView(root)
-        if (savedInstanceState == null) Splash.show(this, "Digonto Audio")
+        if (savedInstanceState == null) Splash.show(this, tr("Digonto Audio"))
         drawState()
     }
 
@@ -155,7 +155,7 @@ class MainActivity : AppCompatActivity() {
         val files = Rec.all(this).filter { it != RecordService.file || !RecordService.recording }
         if (files.isEmpty()) {
             list.addView(TextView(this).apply {
-                text = "Your recordings show up here. Recording goes on with the screen off."
+                text = tr("Your recordings show up here. Recording goes on with the screen off.")
                 textSize = 14f
                 setTextColor(Dg.SOFT)
                 setPadding(dp(4), dp(6), 0, 0)
@@ -216,7 +216,7 @@ class MainActivity : AppCompatActivity() {
             }
             playing = f
         } catch (e: Exception) {
-            Toast.makeText(this, "Could not play it", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("Could not play it"), Toast.LENGTH_SHORT).show()
         }
         fill()
     }
@@ -236,19 +236,19 @@ class MainActivity : AppCompatActivity() {
                 2 -> share(f)
                 3 -> Toast.makeText(this, if (Rec.saveToMusic(this, f) != null) "Saved in Music › Digonto Audio" else "Could not save", Toast.LENGTH_LONG).show()
                 4 -> AlertDialog.Builder(this).setMessage("Delete \"${f.nameWithoutExtension}\"?")
-                    .setPositiveButton("Delete") { _, _ -> if (playing == f) stopPlaying(); f.delete(); fill() }
-                    .setNegativeButton("Cancel", null).show()
+                    .setPositiveButton(tr("Delete")) { _, _ -> if (playing == f) stopPlaying(); f.delete(); fill() }
+                    .setNegativeButton(tr("Cancel"), null).show()
             }
         }.show()
     }
 
     private fun rename(f: File) {
         val e = EditText(this).apply { setText(f.nameWithoutExtension); setSingleLine(); selectAll() }
-        AlertDialog.Builder(this).setTitle("Rename").setView(e)
-            .setPositiveButton("OK") { _, _ ->
-                if (Rec.rename(f, e.text.toString()) == null) Toast.makeText(this, "That name is taken", Toast.LENGTH_SHORT).show()
+        AlertDialog.Builder(this).setTitle(tr("Rename")).setView(e)
+            .setPositiveButton(tr("OK")) { _, _ ->
+                if (Rec.rename(f, e.text.toString()) == null) Toast.makeText(this, tr("That name is taken"), Toast.LENGTH_SHORT).show()
                 fill()
-            }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton(tr("Cancel"), null).show()
     }
 
     private fun share(f: File) {
