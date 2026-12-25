@@ -34,7 +34,7 @@ class TrimActivity : AppCompatActivity() {
         length = Rec.duration(src)
         to = length
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Dg.PAPER) }
-        root.addView(header("Trim", src.nameWithoutExtension) { finish() })
+        root.addView(header(tr("Trim"), src.nameWithoutExtension) { finish() })
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(20), dp(20), dp(20)) }
 
         fromText = label()
@@ -44,10 +44,10 @@ class TrimActivity : AppCompatActivity() {
         col.addView(toText)
         col.addView(bar { p -> to = maxOf(length * p / 1000, from + 500).coerceAtMost(length); draw() }.apply { progress = 1000 })
 
-        col.addView(plainButton("▶  Listen to the part") { listen() }.lp(MATCH, WRAP).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(18) })
-        col.addView(mainButton("Save as a new recording") { save() }.lp(MATCH, WRAP).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
+        col.addView(plainButton(tr("▶  Listen to the part")) { listen() }.lp(MATCH, WRAP).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(18) })
+        col.addView(mainButton(tr("Save as a new recording")) { save() }.lp(MATCH, WRAP).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
         col.addView(TextView(this).apply {
-            text = "The original stays as it is. The sound is copied, not changed."
+            text = tr("The original stays as it is. The sound is copied, not changed.")
             textSize = 12f
             setTextColor(Dg.SOFT)
             setPadding(0, dp(12), 0, 0)
@@ -71,8 +71,8 @@ class TrimActivity : AppCompatActivity() {
     }
 
     private fun draw() {
-        fromText.text = "Start  " + Fmt.time(from)
-        toText.text = "End  " + Fmt.time(to) + "   (part: " + Fmt.time(to - from) + ")"
+        fromText.text = tr("Start  ") + Fmt.time(from)
+        toText.text = tr("End  ") + Fmt.time(to) + "   (part: " + Fmt.time(to - from) + ")"
     }
 
     private fun listen() {

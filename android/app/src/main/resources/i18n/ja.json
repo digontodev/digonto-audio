@@ -1,0 +1,18 @@
+{
+"Back": "戻る",
+"Cancel": "キャンセル",
+"Could not play it": "再生できない",
+"Delete": "削除",
+"Digonto Audio needs the microphone to record": "Digonto Audioはマイクを録音する必要があります",
+"End  ": "リリース  ",
+"Pause": "一時停止",
+"Recordings": "レコーディング",
+"Rename": "名前を変更",
+"Save as a new recording": "新しい録画として保存",
+"Start  ": "スタート  ",
+"That name is taken": "その名前が取られます",
+"The original stays as it is. The sound is copied, not changed.": "オリジナルはそのままに。 音がコピーされ、変更されない.",
+"Trim": "トリム",
+"Your recordings show up here. Recording goes on with the screen off.": "録画はこちら 録画はスクリーンオフで行きます.",
+"▶  Listen to the part": "▶ 部分を聴く"
+}
