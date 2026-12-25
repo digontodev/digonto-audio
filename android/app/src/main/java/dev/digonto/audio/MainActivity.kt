@@ -84,7 +84,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             textSize = 15f
             setTextColor(Dg.INK)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke(dp(1), Dg.LINE) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Dg.CARD); setStroke(dp(1), Dg.LINE) }
             setOnClickListener { RecordService.pauseResume(); drawState() }
         }
         row.addView(pauseBtn, LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginStart = dp(20) })
@@ -170,7 +170,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(8), dp(10))
-            background = GradientDrawable().apply { cornerRadius = dpf(14f); setColor(Color.WHITE); setStroke(dp(1), Dg.LINE) }
+            background = GradientDrawable().apply { cornerRadius = dpf(14f); setColor(Dg.CARD); setStroke(dp(1), Dg.LINE) }
         }
         row.addView(TextView(this).apply {
             text = if (playing == f) "❚❚" else "▶"
