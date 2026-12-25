@@ -1,7 +1,7 @@
 {
   "slug": "digonto-audio",
   "name": "Digonto Audio",
-  "version": "1.8.4",
+  "version": "1.8.5",
   "comment": "Record, edit and clean up sound: equalizer, echo, noise remover, louder, voice and music split, millisecond cuts",
   "entry": "digonto_audio.py",
   "files": [
@@ -12,7 +12,9 @@
     "akit",
     "assets",
     "requirements.txt",
-    "README.txt"
+    "README.txt",
+    "digonto_i18n.py",
+    "i18n"
   ],
   "requirements": "requirements.txt",
   "check": "import PySide6.QtWidgets, PySide6.QtMultimedia, numpy; import akit.dsp, akit.aio, akit.engine, akit.view, akit.effects",

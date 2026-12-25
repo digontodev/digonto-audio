@@ -13,6 +13,12 @@ Right side of the window:   [ icon strip | panel column ]
   drag an icon back into the column, or up / down in the strip
 - closed panels come back from Window menu; the layout (place, order, collapsed, width) is saved
 """
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import json
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QSettings, QSize, Qt, QTimer, Signal
@@ -214,7 +220,7 @@ class Panel(QFrame):
         self.collapsed = on
         self.wrap.setVisible(not on)
         self.b_fold.setIcon(icon(P_RIGHT if on else P_DOWN, 14, SOFT, 2.0))
-        self.b_fold.setToolTip("Expand" if on else "Collapse")
+        self.b_fold.setToolTip(_t("Expand") if on else "Collapse")
         self._head_style(False)
         self.dock._relayout()
         if save:
@@ -452,7 +458,7 @@ class DockArea(QWidget):
         self.lay.addWidget(self.tail, 1)
         self.scroll.setWidget(self.inner)
         cv.addWidget(self.scroll, 1)
-        self.empty = QLabel("All panels are on the icon bar or closed.\nWindow menu → Reset panels")
+        self.empty = QLabel(_t("All panels are on the icon bar or closed.\nWindow menu → Reset panels"))
         self.empty.setAlignment(Qt.AlignCenter)
         self.empty.setWordWrap(True)
         self.empty.setStyleSheet(f"/*dg-keep*/color:{SOFT}; background:transparent; padding:20px;")
@@ -631,17 +637,17 @@ class DockArea(QWidget):
     def panel_menu(self, panel):
         m = QMenu(self)
         if panel.where == "col":
-            m.addAction("Expand" if panel.collapsed else "Collapse", lambda: panel.set_collapsed(not panel.collapsed))
-            m.addAction("Collapse to icon", lambda: self.set_where(panel, "icon"))
+            m.addAction(_t("Expand") if panel.collapsed else "Collapse", lambda: panel.set_collapsed(not panel.collapsed))
+            m.addAction(_t("Collapse to icon"), lambda: self.set_where(panel, "icon"))
         else:
-            m.addAction("Open", lambda: self.toggle_flyout(panel, force=True))
-            m.addAction("Put back into the column", lambda: self.set_where(panel, "col"))
+            m.addAction(_t("Open"), lambda: self.toggle_flyout(panel, force=True))
+            m.addAction(_t("Put back into the column"), lambda: self.set_where(panel, "col"))
         m.addSeparator()
-        m.addAction("Close panel", lambda: self.set_where(panel, "closed"))
+        m.addAction(_t("Close panel"), lambda: self.set_where(panel, "closed"))
         m.addSeparator()
-        m.addAction("Collapse all panels", lambda: self.collapse_all(True))
-        m.addAction("Expand all panels", lambda: self.collapse_all(False))
-        m.addAction("Reset panels", self.reset)
+        m.addAction(_t("Collapse all panels"), lambda: self.collapse_all(True))
+        m.addAction(_t("Expand all panels"), lambda: self.collapse_all(False))
+        m.addAction(_t("Reset panels"), self.reset)
         return m
 
     def collapse_all(self, on):
@@ -668,10 +674,10 @@ class DockArea(QWidget):
             self.window_actions[k] = a
             menu.addAction(a)
         menu.addSeparator()
-        menu.addAction(QAction("Collapse all panels", menu, triggered=lambda: self.collapse_all(True)))
-        menu.addAction(QAction("Expand all panels", menu, triggered=lambda: self.collapse_all(False)))
-        menu.addAction(QAction("All panels to icons", menu, triggered=self.all_to_icons))
-        menu.addAction(QAction("Reset panels", menu, triggered=self.reset))
+        menu.addAction(QAction(_t("Collapse all panels"), menu, triggered=lambda: self.collapse_all(True)))
+        menu.addAction(QAction(_t("Expand all panels"), menu, triggered=lambda: self.collapse_all(False)))
+        menu.addAction(QAction(_t("All panels to icons"), menu, triggered=self.all_to_icons))
+        menu.addAction(QAction(_t("Reset panels"), menu, triggered=self.reset))
 
     def all_to_icons(self):
         for p in self.panels.values():

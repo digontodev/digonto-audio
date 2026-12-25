@@ -1,5 +1,11 @@
 """Digonto Audio - record, edit and clean up sound. Equalizer, echo, noise remover, louder, voice/music split, millisecond cuts.
 Ubuntu, macOS, Windows. PySide6 + numpy (+ a private ffmpeg for MP3 / OGG / FLAC / M4A files)."""
+try:
+    from digonto_i18n import tr as _t
+except ImportError:  # pragma: no cover
+    def _t(s):
+        return s
+
 import os
 import sys
 import time
@@ -101,17 +107,17 @@ class EQPanel(QWidget):
             self.sl.append(s)
         v.addLayout(row)
         b = QHBoxLayout()
-        pv = QPushButton("▶ Preview")
+        pv = QPushButton(_t("▶ Preview"))
         pv.clicked.connect(self.preview)
-        ap = QPushButton("Apply")
+        ap = QPushButton(_t("Apply"))
         ap.setStyleSheet("QPushButton{background:qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FF6F8E, stop:1 #FFB05A); color:#2A1241; font-weight:bold; border-radius:5px; padding:5px 10px;}")
         ap.clicked.connect(self.apply)
-        rs = QPushButton("Reset")
+        rs = QPushButton(_t("Reset"))
         rs.clicked.connect(lambda: self.preset.setCurrentText("Flat") or self.load_preset("Flat"))
         for w in (pv, ap, rs):
             b.addWidget(w)
         v.addLayout(b)
-        hint = QLabel("Applies to the selection, or to everything when nothing is selected. dB per band.")
+        hint = QLabel(_t("Applies to the selection, or to everything when nothing is selected. dB per band."))
         hint.setWordWrap(True)
         hint.setStyleSheet("color:#52485A; font-size:11px;")
         v.addWidget(hint)
@@ -158,8 +164,8 @@ class SelectionPanel(QWidget):
             bt.clicked.connect(fn)
             row.addWidget(bt)
         v.addLayout(row)
-        cut = QPushButton("Cut by time…")
-        cut.setToolTip("Exact start and end in milliseconds")
+        cut = QPushButton(_t("Cut by time…"))
+        cut.setToolTip(_t("Exact start and end in milliseconds"))
         cut.clicked.connect(main.cut_by_time)
         v.addWidget(cut)
 
@@ -228,7 +234,7 @@ class MarkerPanel(QWidget):
         if not it or not d:
             return
         sec, name = it.data(Qt.UserRole)
-        new, ok = QInputDialog.getText(self, "Marker", "Name", text=name)
+        new, ok = QInputDialog.getText(self, _t("Marker"), "Name", text=name)
         if ok:
             d.markers = [(s, new if s == sec and n == name else n) for s, n in d.markers]
             d.hist[d.hi] = (d.hist[d.hi][0], d.x, list(d.markers))
@@ -445,7 +451,7 @@ class Main(QMainWindow):
             return b
 
         rec = QPushButton()
-        rec.setToolTip("Record from the microphone")
+        rec.setToolTip(_t("Record from the microphone"))
         rec.setFixedSize(36, 32)
         rec.setStyleSheet("/*dg-keep*/ QPushButton{padding:0; border:1px solid rgba(255,255,255,0.18); border-radius:8px;"
                           " background:transparent;} QPushButton:hover{background:rgba(255,255,255,0.08);}")
@@ -483,13 +489,13 @@ class Main(QMainWindow):
         vl = QLabel()
         if dgf is not None:
             vl.setPixmap(dgf.stroke_icon("M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6", 16, "#C9B6DA", 1.8).pixmap(16, 16))
-        vl.setToolTip("Volume")
+        vl.setToolTip(_t("Volume"))
         h.addWidget(vl)
         self.vol = QSlider(Qt.Horizontal)
         self.vol.setRange(0, 100)
         self.vol.setValue(int(float(self.settings.value("volume", 80))))
         self.vol.setFixedWidth(90)
-        self.vol.setToolTip("Volume")
+        self.vol.setToolTip(_t("Volume"))
         self.vol.valueChanged.connect(lambda v: (self.player.set_volume(v / 100.0), self.settings.setValue("volume", v)))
         self.player.set_volume(self.vol.value() / 100.0)
         h.addWidget(self.vol)
@@ -506,10 +512,10 @@ class Main(QMainWindow):
         self.mode.addItem("Spectrogram (frequencies)", "spectro")
         self.mode.addItem("Both", "both")
         self.mode.currentIndexChanged.connect(self.set_mode)
-        self.c_db = QCheckBox("dB scale")
+        self.c_db = QCheckBox(_t("dB scale"))
         self.c_db.toggled.connect(self.set_db)
-        self.c_snap = QCheckBox("Snap to zero")
-        self.c_snap.setToolTip("Selections jump to the nearest zero crossing: cleaner cuts, no clicks")
+        self.c_snap = QCheckBox(_t("Snap to zero"))
+        self.c_snap.setToolTip(_t("Selections jump to the nearest zero crossing: cleaner cuts, no clicks"))
         self.c_snap.toggled.connect(lambda on: [setattr(d.editor.view, "snap_zero", on) for d in self.docs()])
         for w in (self.mode, self.c_db, self.c_snap):
             w.setParent(bar)
@@ -538,7 +544,7 @@ class Main(QMainWindow):
 
     def _build_menus(self):
         mb = self.menuBar()
-        fm = mb.addMenu("&File")
+        fm = mb.addMenu(_t("&File"))
         self._act(fm, "New sound…", self.new_sound, "Ctrl+N")
         self._act(fm, "Open…", self.open_dialog, "Ctrl+O")
         self._act(fm, "Multitrack mixer…", self.open_multitrack, "Ctrl+M", "Put several sounds on tracks and mix them")
@@ -552,7 +558,7 @@ class Main(QMainWindow):
         self._act(fm, "Exit", self.close, "Ctrl+Q")
         self._act(fm, "Quit (force)", lambda: os._exit(0), "Ctrl+Shift+Q")
 
-        em = mb.addMenu("&Edit")
+        em = mb.addMenu(_t("&Edit"))
         self.a_undo = self._act(em, "Undo", self.undo, "Ctrl+Z")
         self.a_redo = self._act(em, "Redo", self.redo, "Ctrl+Shift+Z")
         em.addSeparator()
@@ -574,7 +580,7 @@ class Main(QMainWindow):
         a.setShortcuts([QKeySequence("Escape"), QKeySequence("Ctrl+Shift+A")])
         self._act(em, "Add marker at cursor", self.add_marker, "M")
 
-        vm = mb.addMenu("&View")
+        vm = mb.addMenu(_t("&View"))
         self._act(vm, "Zoom in", lambda: self.zoom(0.5), "Ctrl+=")
         self._act(vm, "Zoom out", lambda: self.zoom(2.0), "Ctrl+-")
         self._act(vm, "Show everything", self.zoom_all, "Ctrl+0")
@@ -589,24 +595,24 @@ class Main(QMainWindow):
         self._act(vm, "Go to start", lambda: self.goto_frame(0), "Ctrl+Home")
         self._act(vm, "Go to end", lambda: self.goto_frame(-1), "Ctrl+End")
         vm.addSeparator()
-        mm = vm.addMenu("Show")
+        mm = vm.addMenu(_t("Show"))
         for i, t in enumerate(("Waveform", "Spectrogram (frequencies)", "Both")):
             a = QAction(t, self, checkable=True, checked=(i == 0))
             a.triggered.connect(lambda _=False, i=i: self.mode.setCurrentIndex(i))
             mm.addAction(a)
             self.mode.currentIndexChanged.connect(lambda k, a=a, i=i: a.setChecked(k == i))
-        a = QAction("dB scale", self, checkable=True)
+        a = QAction(_t("dB scale"), self, checkable=True)
         a.toggled.connect(self.c_db.setChecked)
         vm.addAction(a)
-        a = QAction("Snap to zero crossings", self, checkable=True)
+        a = QAction(_t("Snap to zero crossings"), self, checkable=True)
         a.toggled.connect(self.c_snap.setChecked)
         vm.addAction(a)
         vm.addSeparator()
         ta = self.d_side.toggleViewAction()
-        ta.setText("Show panels")
+        ta.setText(_t("Show panels"))
         vm.addAction(ta)
 
-        self.fx_menu = mb.addMenu("E&ffects")
+        self.fx_menu = mb.addMenu(_t("E&ffects"))
         for group, items in EFFECTS.items():
             gm = self.fx_menu.addMenu(group)
             for name, fields, fn in items:
@@ -618,19 +624,19 @@ class Main(QMainWindow):
         self.fx_menu.addSeparator()
         self._act(self.fx_menu, "Split into voice and music (two new sounds)…", self.split_voice_music)
 
-        gm = mb.addMenu("&Generate")
+        gm = mb.addMenu(_t("&Generate"))
         self._act(gm, "Silence…", lambda: self.generate(False))
         self._act(gm, "Tone or noise…", lambda: self.generate(True))
-        am = mb.addMenu("&Analyze")
+        am = mb.addMenu(_t("&Analyze"))
         self._act(am, "Statistics (loudness, clipping)…", self.stats)
         self._act(am, "Select clipped part", self.find_clip)
-        rm = mb.addMenu("&Record")
+        rm = mb.addMenu(_t("&Record"))
         a = self._act(rm, "Record from the microphone…", self.record, "Ctrl+R")
         a.setShortcuts([QKeySequence("Ctrl+R"), QKeySequence("Shift+Space")])      # Shift+Space records, like Audition
-        wm = mb.addMenu("&Window")                 # every panel (tick = open), like Audition
+        wm = mb.addMenu(_t("&Window"))                 # every panel (tick = open), like Audition
         self.windows_menu = wm
         self.dock.fill_window_menu(wm)
-        hm = mb.addMenu("&Help")
+        hm = mb.addMenu(_t("&Help"))
         self._act(hm, "Quick tips", self.tips)
         self._act(hm, "About", self.about)
         # keyboard: space = play
@@ -659,15 +665,15 @@ class Main(QMainWindow):
 
     def rail_export(self):
         m = QMenu(self)
-        m.addAction("Save as …", self.save_as)
-        m.addAction("Export sound …", lambda: self.export_dialog(False))
-        m.addAction("Export the selection …", lambda: self.export_dialog(True))
+        m.addAction(_t("Save as …"), self.save_as)
+        m.addAction(_t("Export sound …"), lambda: self.export_dialog(False))
+        m.addAction(_t("Export the selection …"), lambda: self.export_dialog(True))
         b = self.rail.button("export")
         m.exec(b.mapToGlobal(b.rect().topRight()))
 
     def rail_settings(self):
         m = QMenu(self)
-        m.addAction("Keyboard shortcuts", lambda: ui.show_all_shortcuts(self, APP_NAME))
+        m.addAction(_t("Keyboard shortcuts"), lambda: ui.show_all_shortcuts(self, APP_NAME))
         m.addAction(f"About {APP_NAME}", self.about)
         b = self.rail.button("settings")
         m.exec(b.mapToGlobal(b.rect().topRight()))
@@ -752,7 +758,7 @@ class Main(QMainWindow):
     def open_dialog(self):
         last = str(self.settings.value("last_dir", os.path.expanduser("~")))
         flt = "Sound files (*.daud *.paud *.dmix " + " ".join("*." + e for e in aio.OPEN_EXTS.split()) + ");;Digonto Audio project (*.daud *.paud);;All files (*)"
-        paths, _ = QFileDialog.getOpenFileNames(self, "Open sound", last, flt)
+        paths, _ = QFileDialog.getOpenFileNames(self, _t("Open sound"), last, flt)
         for p in paths:
             self.open_path(p)
 
@@ -762,7 +768,7 @@ class Main(QMainWindow):
             try:
                 w = MultitrackWindow(self, Mix.load(path), path)
             except Exception as e:  # noqa
-                QMessageBox.warning(self, "Open", f"{os.path.basename(path)}\n\n{e}")
+                QMessageBox.warning(self, _t("Open"), f"{os.path.basename(path)}\n\n{e}")
                 return
             w.setAttribute(Qt.WA_DeleteOnClose)
             self._mix_windows = [x for x in getattr(self, "_mix_windows", []) if x.isVisible()] + [w]
@@ -777,7 +783,7 @@ class Main(QMainWindow):
             x, sr, extra = aio.load(path)
         except Exception as e:
             QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, "Open", f"{os.path.basename(path)}\n\n{e}")
+            QMessageBox.warning(self, _t("Open"), f"{os.path.basename(path)}\n\n{e}")
             return
         QApplication.restoreOverrideCursor()
         self.settings.setValue("last_dir", os.path.dirname(path))
@@ -815,7 +821,7 @@ class Main(QMainWindow):
         if not d:
             return False
         last = str(self.settings.value("last_dir", os.path.expanduser("~")))
-        p, _ = QFileDialog.getSaveFileName(self, "Save project", os.path.join(last, d.name + aio.PROJECT_EXT), "Digonto Audio project (*.daud)")
+        p, _ = QFileDialog.getSaveFileName(self, _t("Save project"), os.path.join(last, d.name + aio.PROJECT_EXT), "Digonto Audio project (*.daud)")
         if not p:
             return False
         if not p.lower().endswith(aio.PROJECT_EXT):
@@ -828,7 +834,7 @@ class Main(QMainWindow):
             aio.save_project(p, d.x, d.sr, d.markers)
         except Exception as e:
             QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, "Save", str(e))
+            QMessageBox.warning(self, _t("Save"), str(e))
             return False
         QApplication.restoreOverrideCursor()
         d.path, d.saved = p, d.hi
@@ -853,7 +859,7 @@ class Main(QMainWindow):
         last = str(self.settings.value("last_dir", os.path.expanduser("~")))
         try:
             if s["scope"] == "markers":
-                folder = QFileDialog.getExistingDirectory(self, "Folder for the pieces", last)
+                folder = QFileDialog.getExistingDirectory(self, _t("Folder for the pieces"), last)
                 if not folder:
                     return
                 cuts = [0.0] + sorted(m[0] for m in d.markers) + [len(d.x) / d.sr]
@@ -868,7 +874,7 @@ class Main(QMainWindow):
                 QApplication.restoreOverrideCursor()
                 self.statusBar().showMessage(f"{n} files saved in {folder}", 6000)
                 return
-            p, _ = QFileDialog.getSaveFileName(self, "Export", os.path.join(last, d.name + ext), f"{s['fmt']} (*{ext})")
+            p, _ = QFileDialog.getSaveFileName(self, _t("Export"), os.path.join(last, d.name + ext), f"{s['fmt']} (*{ext})")
             if not p:
                 return
             if not p.lower().endswith(ext):
@@ -881,7 +887,7 @@ class Main(QMainWindow):
             self.statusBar().showMessage(f"Saved {p}  ({os.path.getsize(p) / 1e6:.2f} MB)", 8000)
         except Exception as e:
             QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, "Export", str(e))
+            QMessageBox.warning(self, _t("Export"), str(e))
 
     def close_tab(self, i):
         if i < 0:
@@ -889,7 +895,7 @@ class Main(QMainWindow):
         w = self.tabs.widget(i)
         d = w.doc
         if d.dirty:
-            r = QMessageBox.question(self, "Close", f"“{d.name}” has changes. Save the project first?",
+            r = QMessageBox.question(self, _t("Close"), f"“{d.name}” has changes. Save the project first?",
                                      QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel)
             if r == QMessageBox.Cancel:
                 return False
@@ -999,7 +1005,7 @@ class Main(QMainWindow):
         try:
             y = np.clip(f(d.x[a:a + n], d.sr), -1, 1)
         except Exception as e:
-            QMessageBox.warning(self, "Preview", str(e))
+            QMessageBox.warning(self, _t("Preview"), str(e))
             return
         self.player.play(y, d.sr, 0, len(y))
 
@@ -1007,7 +1013,7 @@ class Main(QMainWindow):
         d = self.doc
         v = self.view()
         if not d or not v or not v.sel or v.sel[1] - v.sel[0] < 4096:
-            QMessageBox.information(self, "Learn noise", "First select a piece of the sound that has only the background noise "
+            QMessageBox.information(self, _t("Learn noise"), "First select a piece of the sound that has only the background noise "
                                     "(no voice or music), at least half a second. Then choose this again.")
             return
         a, b = v.sel
@@ -1019,7 +1025,7 @@ class Main(QMainWindow):
         if not d:
             return
         if d.x.shape[1] < 2:
-            QMessageBox.information(self, "Voice and music", "This needs a stereo sound (two channels).")
+            QMessageBox.information(self, _t("Voice and music"), "This needs a stereo sound (two channels).")
             return
         a, b = self._range(d)
         fields = [("s", "Strength", "i", 70, 0, 100, " %")]
@@ -1033,7 +1039,7 @@ class Main(QMainWindow):
             voice, music = dsp.separate_center(d.x[a:b], d.sr, s)
         except Exception as e:
             QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, "Voice and music", str(e))
+            QMessageBox.warning(self, _t("Voice and music"), str(e))
             return
         QApplication.restoreOverrideCursor()
         self.add_doc(Doc(voice, d.sr, d.name + " - voice"))
@@ -1185,7 +1191,7 @@ class Main(QMainWindow):
         d = self.doc
         if not d:
             return
-        mx, ok = QInputDialog.getDouble(self, "Shorten long pauses", "Make every pause at most this long (seconds):", 0.5, 0.05, 30, 2)
+        mx, ok = QInputDialog.getDouble(self, _t("Shorten long pauses"), "Make every pause at most this long (seconds):", 0.5, 0.05, 30, 2)
         if not ok:
             return
         blk, sil = self._silent_blocks(d.x, d.sr, -45)
@@ -1336,7 +1342,7 @@ class Main(QMainWindow):
         if dlg.exec() and dlg.audio is not None and len(dlg.audio):
             audio, sr = dlg.audio, self.recorder.sr
             d = self.doc
-            if d and QMessageBox.question(self, "Recording", "Add the recording into the open sound at the cursor?\n(No = make a new sound)",
+            if d and QMessageBox.question(self, _t("Recording"), "Add the recording into the open sound at the cursor?\n(No = make a new sound)",
                                           QMessageBox.Yes | QMessageBox.No) == QMessageBox.Yes:
                 if sr != d.sr:
                     audio = dsp.change_samplerate(audio, sr, d.sr)
@@ -1368,7 +1374,7 @@ class Main(QMainWindow):
 
     # ------------------------------------------------------------ help
     def tips(self):
-        QMessageBox.information(self, "Quick tips",
+        QMessageBox.information(self, _t("Quick tips"),
                                 "• Drag on the wave to select. Double-click selects everything. Shift+click extends.\n"
                                 "• Mouse wheel zooms, Shift+wheel scrolls, drag with the right mouse button to move.\n"
                                 "• Left / Right arrow moves the cursor 10 ms, with Alt 1 ms, with Ctrl 1 s. Shift extends the selection.\n"
