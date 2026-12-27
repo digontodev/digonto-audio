@@ -57,7 +57,7 @@ jobs:
             python -m pip install --require-hashes --no-deps --only-binary=:all: --platform win_amd64 --upgrade --target "$SP" -r src/digonto-audio/requirements-windows-arm64-x64helpers.txt
           fi
           python -m pip install pyinstaller==6.22.3
-          if [ "$RUNNER_OS" = "macOS" ]; then python -m pip install "dmgbuild>=1.6,<2"; fi   # the Mac disk window with its background
+          if [ "$RUNNER_OS" = "macOS" ]; then python -m pip install "dmgbuild>=1.6,<2" pillow; fi   # the Mac disk window with its background
       - name: NSIS (makes the Windows setup .exe)
         if: runner.os == 'Windows'
         shell: pwsh
